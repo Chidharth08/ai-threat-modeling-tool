@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ai-threat-modeling/schemas/dfd/0.2.0",
+  "title": "PoC data-flow diagram",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "project_id", "dfd_id", "dfd_version", "status",
+    "system_types", "source_documents", "nodes", "data_flows",
+    "trust_boundaries", "assumptions"
+  ],
+  "properties": {
+    "schema_version": { "const": "0.2.0" },
+    "project_id": { "$ref": "#/$defs/id" },
+    "dfd_id": { "$ref": "#/$defs/id" },
+    "dfd_version": { "type": "integer", "minimum": 1 },
+    "status": { "enum": ["draft", "approved"] },
+    "approved_at": { "type": "string", "format": "date-time" },
+    "title": { "type": "string", "minLength": 1 },
+    "system_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["web", "mobile", "pc", "embedded", "cloud", "ai"] }
+    },
+    "source_documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "filename", "media_type"],
+        "properties": {
+          "document_id": { "$ref": "#/$defs/id" },
+          "filename": { "type": "string", "minLength": 1 },
+          "media_type": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+    "data_flows": { "type": "array", "items": { "$ref": "#/$defs/dataFlow" } },
+    "trust_boundaries": { "type": "array", "items": { "$ref": "#/$defs/trustBoundary" } },
+    "assumptions": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "approved" } }, "required": ["status"] },
+      "then": { "required": ["approved_at"] },
+      "else": { "not": { "required": ["approved_at"] } }
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_id", "locator"],
+      "properties": {
+        "document_id": { "$ref": "#/$defs/id" },
+        "locator": { "type": "string", "minLength": 1 },
+        "quote": { "type": "string", "minLength": 1 }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "rationale", "evidence", "confidence"],
+      "properties": {
+        "origin": { "enum": ["ai_extracted", "user_added"] },
+        "rationale": { "type": "string" },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "confidence": { "enum": ["low", "medium", "high", "not_applicable"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "origin": { "const": "ai_extracted" } }, "required": ["origin"] },
+          "then": {
+            "properties": {
+              "rationale": { "minLength": 1 },
+              "evidence": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "description", "is_ai_component", "provenance"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["process", "data_store", "external_entity"] },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "is_ai_component": { "type": "boolean" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    },
+    "dataFlow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "description", "source_node_id", "target_node_id", "data_items", "provenance"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "source_node_id": { "$ref": "#/$defs/id" },
+        "target_node_id": { "$ref": "#/$defs/id" },
+        "data_items": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "protocol": { "type": "string" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    },
+    "trustBoundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "description", "member_node_ids", "provenance"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "member_node_ids": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    }
+  }
+}

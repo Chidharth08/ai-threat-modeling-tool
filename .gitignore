@@ -1,0 +1,34 @@
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# JavaScript
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Local runtime artifacts
+uploads/
+.data/
+design_doc/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

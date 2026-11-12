@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ai-threat-modeling/schemas/threat-review/0.2.0",
+  "title": "PoC threat review request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["threat_ids", "decision"],
+  "properties": {
+    "threat_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "decision": { "enum": ["accepted", "rejected", "edited"] },
+    "notes": { "type": "string" },
+    "edited_threat": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "scenario": { "type": "string", "minLength": 1 },
+        "impact": { "type": "string", "minLength": 1 },
+        "rationale": { "type": "string", "minLength": 1 },
+        "mitigations": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "risk": { "type": "object" },
+        "mapping_decisions": { "type": "array" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "decision": { "const": "edited" } }, "required": ["decision"] },
+      "then": {
+        "required": ["edited_threat"],
+        "properties": { "threat_ids": { "maxItems": 1 } }
+      },
+      "else": { "not": { "required": ["edited_threat"] } }
+    }
+  ]
+}
