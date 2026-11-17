@@ -17,7 +17,7 @@ This document proves that simplifying the engineering approach did not remove th
 | Output | `FR-OUT-01`–`06` | `004` | Mitigation/risk assertions and export demo. PDF or DOCX is required; JSON is Should. Optional risk/control mapping follows the original tier. |
 | Change handling | `FR-CHG-01` | `002` | Demo regenerate all, update affected, and keep existing. |
 | Provider switch | `FR-SET-01`, `NFR-02` | `005`, `008` | Configuration switch, disclosure gate, and fallback test. Local provider remains explicitly deferred by user decision. |
-| Evaluation/comparison | `FR-EVA-01`–`04` | `007` | Three-fixture metrics and same-DFD Gemini/DeepSeek comparison. |
+| Evaluation/comparison | `FR-EVA-01`–`04` | `007` | Three-fixture metrics and same-DFD Qwen/DeepSeek comparison. |
 | Packaging/quality | `NFR-01`, `NFR-06`, `NFR-07` | `000`, `007`, `008` | Baseline timing, license register, and clean install in under 15 minutes. Local timing is deferred with local inference. |
 
 All 32 functional and 7 nonfunctional requirement IDs remain present in [requirements.md](../000-product-scope/requirements.md). Must items drive the end-to-end path; Should and Could items are implemented after that path unless needed by an explicit user decision (notably model comparison and three-way change handling).
@@ -55,7 +55,7 @@ The following are not requirements in the SRS and are therefore postponed: immut
 - Exported example report.
 - Evaluation output for all three fixtures.
 - Proof of zero invalid technique IDs.
-- Gemini/DeepSeek comparison from the same approved DFD.
+- Qwen/DeepSeek comparison from the same approved DFD.
 - Clean-machine installation timing and license register.
 
 ## Implementation evidence
@@ -63,3 +63,4 @@ The following are not requirements in the SRS and are therefore postponed: immut
 | Checkpoint | Status | Evidence |
 | --- | --- | --- |
 | A — project and input | Complete, 2026-11-12 | 10 backend tests passed; frontend workflow test passed; TypeScript/esbuild production build passed; `pip check` clean; full `npm audit` reported zero vulnerabilities. Supports PDF, DOCX, Markdown, text, PNG, and JPEG with local persistence and deletion. |
+| B — DFD workspace | Complete, updated 2026-11-13 | Provider-neutral OpenRouter adapter with configurable Qwen primary, structured multimodal extraction, authoritative DFD validation, settings/consent persistence, editable React Flow canvas, explicit approval, and server-side threat gate. Automated provider/API/UI tests and production build pass without live API use. |

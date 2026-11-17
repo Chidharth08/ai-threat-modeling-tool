@@ -6,7 +6,7 @@ The planned application ingests design documents, builds an editable data flow d
 
 ## Agreed technical direction
 
-- Gemini 3.8 Flash free tier is the primary model.
+- GPT-5.4 mini through OpenRouter is the primary model for normal testing.
 - DeepSeek V4.1 Flash through OpenRouter is the operational fallback and independent comparison model.
 - Local model support is deferred.
 - Neo4j powers GraphRAG using hybrid search, one-hop graph expansion, and deterministic validation.
@@ -19,7 +19,18 @@ Specifications `000` through `009` are the simplified PoC baseline. The traceabi
 
 ## Current implementation
 
-Checkpoint A is implemented: local project persistence and safe design-document input for PDF, DOCX, Markdown, text, PNG, and JPEG. Text-bearing formats are extracted locally. Images are stored and previewed with `pending_vision` status for multimodal interpretation in the DFD checkpoint.
+Checkpoints A and B are implemented:
+
+- local project persistence and safe input for PDF, DOCX, Markdown, text, PNG, and JPEG;
+- local Docling conversion for structured PDF/DOCX Markdown, page renders, picture crops, and preview;
+- system-type and threat-framework selection;
+- explicit OpenRouter cloud-processing acknowledgement;
+- structured multimodal DFD generation with configurable `openai/gpt-5.4-mini`;
+- authoritative JSON Schema and deterministic evidence/cross-reference validation;
+- editable React Flow canvas with nodes, flows, trust boundaries, evidence, and confidence flags; and
+- explicit DFD approval enforced by the backend.
+
+Neo4j, GraphRAG, and threat generation have not started.
 
 ### Install and build
 
@@ -32,15 +43,35 @@ npm --prefix frontend install
 npm --prefix frontend run build
 ```
 
+Copy `.env.example` to `.env` and replace the placeholder key:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+The backend automatically loads the repository-root `.env` during startup. Existing shell variables take precedence over values in the file. Restart the backend after changing `.env`.
+
+OpenRouter calls have a 75-second per-attempt timeout and one application-controlled retry after a short delay. DFD generation has a four-minute browser deadline so both bounded attempts and validation can finish. A browser timeout does not cancel synchronous server work; refresh the project before retrying because the server may still save a valid result. You can adjust the provider timeout, output-token ceiling, per-operation cost ceiling, model prices, and retry delay through the documented `OPENROUTER_*` and `PROVIDER_RETRY_DELAY_SECONDS` settings in `.env`.
+
+You can alternatively set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, and `OPENROUTER_FALLBACK_MODEL` directly in the PowerShell session that starts Uvicorn.
+
+The DFD workflow sends structured document text, selected Docling visuals, and direct PNG/JPEG uploads through OpenRouter only after the user acknowledges the cloud disclosure inside the project. Use synthetic, public, or explicitly approved non-sensitive inputs.
+
+PDF and DOCX uploads are converted locally with Docling. For PDFs, the application stores 144-DPI page renders and detected picture crops, then sends picture crops—or a page render when no picture was detected—alongside the structured Markdown during DFD generation. Docling remote services, external plugins, and picture-description calls are disabled. The first PDF conversion downloads local model artifacts from Hugging Face and can take several minutes on CPU; later conversions reuse the local cache. Existing documents uploaded before this integration must be uploaded again to receive Docling assets.
+
+The default extraction limits are 20 pages, 12 generated image assets, 12 MiB of generated image bytes, and 300 seconds. They are configurable with the `DOCLING_*` settings shown in `.env.example`.
+
 ### Run locally
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000 --reload
+.\.venv\Scripts\python.exe -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
 ```
+
+Keep `--reload-dir backend` in the development command. Watching the repository root also watches `.venv`; large Docling/SciPy packages can update cache or generated files there and trigger unwanted Uvicorn reloads.
 
 Open `http://127.0.0.1:8000`. For frontend development, `npm --prefix frontend run dev` rebuilds on file changes. Local project data is stored under `.data/` and is ignored by Git.
 
-### Validate Checkpoint A
+### Validate the completed checkpoints
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests

@@ -6,17 +6,40 @@ from docx import Document
 from pypdf import PdfWriter
 
 from app.config import Settings
+from app.documents import DocumentExtraction, ExtractedAsset, extract_document
 from app.main import create_app
 
 
-def client_for(tmp_path: Path) -> TestClient:
+def client_for(tmp_path: Path, provider=None, document_extractor=None) -> TestClient:
     settings = Settings(
         database_path=tmp_path / "app.sqlite3",
         upload_dir=tmp_path / "uploads",
         max_upload_bytes=10 * 1024 * 1024,
         max_extracted_chars=200_000,
+        provider_retry_delay_seconds=0,
     )
-    return TestClient(create_app(settings))
+    return TestClient(
+        create_app(settings, provider=provider, document_extractor=document_extractor)
+    )
+
+
+def fake_docling_extractor(document_type, content, max_chars, **kwargs):
+    if document_type in {"pdf", "docx"}:
+        assets = (
+            [
+                ExtractedAsset(
+                    kind="picture",
+                    page_number=1,
+                    media_type="image/png",
+                    data=b"\x89PNG\r\n\x1a\nextracted-picture",
+                    include_in_model=True,
+                )
+            ]
+            if document_type == "pdf"
+            else []
+        )
+        return DocumentExtraction(text="# Architecture\n\nClient calls API", assets=assets)
+    return extract_document(document_type, content, max_chars, **kwargs)
 
 
 def create_project(client: TestClient, name: str = "Example") -> dict:
@@ -53,7 +76,7 @@ def test_text_upload_extracts_and_uses_generated_storage_name(tmp_path: Path) ->
 
 
 def test_pdf_and_docx_upload_through_api(tmp_path: Path) -> None:
-    client = client_for(tmp_path)
+    client = client_for(tmp_path, document_extractor=fake_docling_extractor)
     project = create_project(client)
 
     pdf_writer = PdfWriter()
@@ -80,6 +103,14 @@ def test_pdf_and_docx_upload_through_api(tmp_path: Path) -> None:
         )
         assert response.status_code == 201
         assert response.json()["extraction_status"] == "extracted"
+        if filename.endswith(".pdf"):
+            assert response.json()["extracted_assets"][0]["kind"] == "picture"
+            assert "stored_filename" not in response.json()["extracted_assets"][0]
+            asset = client.get(
+                f"/api/projects/{project['id']}/documents/{response.json()['id']}/assets/0"
+            )
+            assert asset.status_code == 200
+            assert asset.headers["content-type"].startswith("image/png")
 
 
 def test_images_are_stored_for_later_multimodal_processing(tmp_path: Path) -> None:

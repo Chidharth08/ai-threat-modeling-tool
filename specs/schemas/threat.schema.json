@@ -14,7 +14,7 @@
     "project_id": { "$ref": "#/$defs/id" },
     "dfd_id": { "$ref": "#/$defs/id" },
     "dfd_version": { "type": "integer", "minimum": 1 },
-    "provider": { "enum": ["gemini", "openrouter"] },
+    "provider": { "enum": ["openrouter"] },
     "model": { "type": "string", "minLength": 1 },
     "created_at": { "type": "string", "format": "date-time" },
     "frameworks": {

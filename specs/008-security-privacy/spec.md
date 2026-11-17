@@ -19,15 +19,17 @@ The application parses untrusted files and sends selected content to cloud AI se
 - Allow only PDF, DOCX, Markdown, plain text, PNG, and JPEG.
 - Check extension plus detected type; reject mismatches and unsupported archives/macros.
 - Configure reasonable file-size, page-count, and extracted-text limits.
+- Bound Docling processing time, rendered/extracted image count, and total image bytes; keep remote services and external plugins disabled.
 - Generate server-side filenames/IDs; never trust upload paths.
 - Do not follow document links or execute embedded instructions, scripts, or macros.
 - Treat document text as data in prompts. It cannot change providers, tools, approval state, or validation rules.
+- Store Docling assets under generated filenames inside the owning project directory; never accept model- or document-supplied asset paths.
 
 ## Cloud disclosure and secrets
 
 - Before the first cloud call in a project, tell the user which provider receives document/DFD content and require acknowledgement.
-- A separate acknowledgement is shown when OpenRouter is first used for fallback or comparison.
-- Read Gemini/OpenRouter keys from environment variables or a local ignored settings file.
+- One OpenRouter acknowledgement covers the configured primary, fallback, and comparison models; the UI names the gateway and current primary model.
+- Read the OpenRouter key from an environment variable or a local ignored settings file.
 - Never place keys in browser code, logs, exported reports, fixtures, or commits.
 
 ## Model and GraphRAG safety

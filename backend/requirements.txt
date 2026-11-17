@@ -1,5 +1,7 @@
 fastapi==0.115.12
+docling==2.150.0
+httpx==0.28.1
+jsonschema==4.25.1
 python-multipart==0.0.20
-python-docx==1.2.0
-pypdf==6.4.0
+python-dotenv==1.2.4
 uvicorn[standard]==0.34.3

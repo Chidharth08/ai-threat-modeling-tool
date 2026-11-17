@@ -1,10 +1,9 @@
+from dataclasses import dataclass, field
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 from zipfile import BadZipFile, ZipFile
-
-from docx import Document
-from pypdf import PdfReader
-
 
 class UnsupportedDocument(ValueError):
     pass
@@ -12,6 +11,21 @@ class UnsupportedDocument(ValueError):
 
 class DocumentExtractionError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class ExtractedAsset:
+    kind: str
+    page_number: int | None
+    media_type: str
+    data: bytes
+    include_in_model: bool
+
+
+@dataclass(frozen=True)
+class DocumentExtraction:
+    text: str
+    assets: list[ExtractedAsset] = field(default_factory=list)
 
 
 TYPE_BY_EXTENSION = {
@@ -75,24 +89,124 @@ def _decode_text(content: bytes) -> str:
         raise UnsupportedDocument("Text files must use UTF-8") from error
 
 
-def extract_document(document_type: str, content: bytes, max_chars: int) -> str:
+@lru_cache(maxsize=4)
+def _docling_converter(timeout_seconds: float, images_scale: float):
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
+    options = PdfPipelineOptions(
+        document_timeout=timeout_seconds,
+        enable_remote_services=False,
+        allow_external_plugins=False,
+        do_picture_description=False,
+        generate_page_images=True,
+        generate_picture_images=True,
+        use_embedded_picture_images=True,
+        images_scale=images_scale,
+    )
+    return DocumentConverter(
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
+    )
+
+
+def _png_bytes(image: Any) -> bytes:
+    output = BytesIO()
+    image.convert("RGB").save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
+def _extract_docling(
+    document_type: str,
+    content: bytes,
+    *,
+    converter: Any,
+    max_pages: int,
+    max_images: int,
+    max_image_bytes: int,
+) -> DocumentExtraction:
+    from docling.datamodel.base_models import DocumentStream
+
+    suffix = ".pdf" if document_type == "pdf" else ".docx"
+    result = converter.convert(
+        DocumentStream(name=f"document{suffix}", stream=BytesIO(content)),
+        max_num_pages=max_pages,
+        max_file_size=len(content),
+    )
+    document = result.document
+    text = document.export_to_markdown().strip()
+
+    candidates: list[ExtractedAsset] = []
+    picture_pages: set[int] = set()
+    for picture in document.pictures:
+        image = picture.get_image(document)
+        if image is None:
+            continue
+        page_number = picture.prov[0].page_no if picture.prov else None
+        if page_number is not None:
+            picture_pages.add(page_number)
+        candidates.append(
+            ExtractedAsset(
+                kind="picture",
+                page_number=page_number,
+                media_type="image/png",
+                data=_png_bytes(image),
+                include_in_model=True,
+            )
+        )
+
+    for page_key, page in document.pages.items():
+        if page.image is None or page.image.pil_image is None:
+            continue
+        page_number = getattr(page, "page_no", None) or int(page_key)
+        candidates.append(
+            ExtractedAsset(
+                kind="page",
+                page_number=page_number,
+                media_type="image/png",
+                data=_png_bytes(page.image.pil_image),
+                include_in_model=page_number not in picture_pages,
+            )
+        )
+
+    assets: list[ExtractedAsset] = []
+    byte_total = 0
+    for asset in candidates:
+        if len(assets) >= max_images:
+            break
+        if byte_total + len(asset.data) > max_image_bytes:
+            continue
+        assets.append(asset)
+        byte_total += len(asset.data)
+    return DocumentExtraction(text=text, assets=assets)
+
+
+def extract_document(
+    document_type: str,
+    content: bytes,
+    max_chars: int,
+    *,
+    converter: Any = None,
+    max_pages: int = 20,
+    max_images: int = 12,
+    max_image_bytes: int = 12 * 1024 * 1024,
+    timeout_seconds: float = 300,
+    images_scale: float = 2.0,
+) -> DocumentExtraction:
     try:
         if document_type in {"text", "markdown"}:
-            text = _decode_text(content)
-        elif document_type == "pdf":
-            reader = PdfReader(BytesIO(content), strict=False)
-            if len(reader.pages) > 200:
-                raise DocumentExtractionError("PDF page limit exceeded")
-            text = "\n\n".join((page.extract_text() or "") for page in reader.pages)
-        elif document_type == "docx":
-            document = Document(BytesIO(content))
-            parts = [paragraph.text for paragraph in document.paragraphs if paragraph.text]
-            for table in document.tables:
-                for row in table.rows:
-                    parts.append(" | ".join(cell.text for cell in row.cells))
-            text = "\n".join(parts)
+            extraction = DocumentExtraction(text=_decode_text(content))
+        elif document_type in {"pdf", "docx"}:
+            extraction = _extract_docling(
+                document_type,
+                content,
+                converter=converter or _docling_converter(timeout_seconds, images_scale),
+                max_pages=max_pages,
+                max_images=max_images,
+                max_image_bytes=max_image_bytes,
+            )
         elif document_type in {"png", "jpeg"}:
-            return ""
+            return DocumentExtraction(text="")
         else:
             raise UnsupportedDocument("Unsupported file type")
     except (UnsupportedDocument, DocumentExtractionError):
@@ -100,6 +214,6 @@ def extract_document(document_type: str, content: bytes, max_chars: int) -> str:
     except Exception as error:
         raise DocumentExtractionError("Document text extraction failed") from error
 
-    if len(text) > max_chars:
+    if len(extraction.text) > max_chars:
         raise DocumentExtractionError("Extracted text exceeds the configured limit")
-    return text.strip()
+    return DocumentExtraction(text=extraction.text.strip(), assets=extraction.assets)

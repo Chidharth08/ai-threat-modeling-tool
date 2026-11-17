@@ -57,7 +57,7 @@ This is a reviewable transcription of the functional and nonfunctional requireme
 | ID | Tier | Requirement |
 | --- | --- | --- |
 | FR-CHG-01 | Should | After a post-approval DFD change, offer regenerate all threats, update affected elements only, or keep existing threats. |
-| FR-SET-01 | Must | Draft: switch between a local and a cloud model in settings without code changes. Current decision: switch between Gemini and OpenRouter/DeepSeek; local integration is deferred. |
+| FR-SET-01 | Must | Draft: switch between a local and a cloud model in settings without code changes. Current decision: switch between configurable OpenRouter Qwen and DeepSeek models; local integration is deferred. |
 | FR-SET-02 | Should | Save a project and reopen it later. |
 
 ## Evaluation
@@ -67,7 +67,7 @@ This is a reviewable transcription of the functional and nonfunctional requireme
 | FR-EVA-01 | Must | Include a harness that scores generated threats against expert-written golden threat models. |
 | FR-EVA-02 | Must | Report recall, precision, invalid technique ID rate, and technique-mapping accuracy. |
 | FR-EVA-03 | Must | Cover at least a web application, a mobile application with an API, and an LLM-based application. |
-| FR-EVA-04 | Should in draft; now explicit comparison objective | Compare model results. Draft comparison was local/cloud; current comparison is Gemini/DeepSeek on the same approved DFD. |
+| FR-EVA-04 | Should in draft; now explicit comparison objective | Compare model results. Draft comparison was local/cloud; current comparison is Qwen/DeepSeek on the same approved DFD. |
 
 ## Nonfunctional requirements
 
@@ -87,6 +87,6 @@ This is a reviewable transcription of the functional and nonfunctional requireme
 2. All active Must requirements pass and are traced to a test or demo step. The local-model portion is deferred by explicit user decision, as recorded above.
 3. Invalid technique ID rate is zero on all reference systems.
 4. Developer proposes recall and precision targets after the baseline run; the mentor agrees them. “By day 8” is a planning marker tied to the original two-week estimate, not a new scope limit.
-5. The original local/cloud two-run demo is now a Gemini/DeepSeek comparison from the approved DFD.
+5. The original local/cloud two-run demo is now a Qwen/DeepSeek comparison from the approved DFD.
 
 The original SRS also calls for a single user on a laptop, a versioned JSON schema for DFD and threat records before coding, a provider interface, license tracking, and three pages plus settings. Its out-of-scope list is multiple users, authentication, enterprise integrations, and industrial-control-system-specific methods. Those constraints are included in [spec.md](spec.md).

@@ -17,16 +17,16 @@ This roadmap turns the specifications into small feature checkpoints. Work stops
 
 ## Checkpoints
 
-| Checkpoint | Deliverable | Main requirements | Exit evidence |
-| --- | --- | --- | --- |
-| A. Project and input | Create/list/open/delete projects; upload PDF, DOCX, Markdown, text, PNG, and JPEG; extract text where applicable; store/preview images; persist locally. | `FR-ING-01`, `FR-ING-04`, `FR-SET-02`, `NFR-05` | Backend tests, frontend test/build, restart/reopen demonstration. |
-| B. DFD workspace | Select/confirm system type and frameworks; generate structured DFD through provider interface; show evidence and confidence; edit canvas; approve explicitly. | `FR-ING-02`, `FR-ING-03`, `FR-DFD-01`–`05`, `NFR-04` | Schema tests, approval-gate test, editable canvas demo. |
-| C. Graph knowledge | Import ATT&CK, ATLAS, CAPEC, CWE; create text/vector indexes; hybrid search; one-hop expansion; read-only deterministic lookup. | `FR-THR-04`, part of `FR-THR-06`, `NFR-06` | Import manifest, retrieval tests, invented-ID rejection test. |
-| D. Threat generation | Multistep enumerate/map/mitigate/self-review flow; STRIDE; ATT&CK and conditional ATLAS; risk; schema validation; Gemini with DeepSeek fallback. | `FR-THR-01`–`07`, `FR-OUT-01`, `FR-OUT-02`, `FR-SET-01`, `NFR-03` | Fake-provider integration tests and one approved live demo. |
-| E. Review and export | Threat detail, evidence, filters, accept/reject/edit/bulk review, optional risk methods, JSON and PDF/DOCX report. | `FR-REV-01`–`03`, `FR-OUT-03`–`06` | UI/API tests and exported sample report. |
-| F. Change handling | Detect element changes; regenerate all, update affected, or keep stale threats. | `FR-CHG-01` | Three-path integration demonstration. |
-| G. Comparison/evaluation | Independent Gemini/DeepSeek sets from same DFD/evidence; three goldens; precision, recall, mapping accuracy, invalid-ID rate. | `FR-EVA-01`–`04`, `NFR-01` | Replayable metric report and zero-invalid-ID gate. |
-| H. Packaging/final demo | Clean setup, licenses, security checks, uninterrupted demo, documentation. | `NFR-02`, `NFR-05`–`07` | Clean-machine setup under 15 minutes and final traceability evidence. |
+| Checkpoint | Status | Deliverable | Main requirements | Exit evidence |
+| --- | --- | --- | --- | --- |
+| A. Project and input | Complete | Create/list/open/delete projects; upload PDF, DOCX, Markdown, text, PNG, and JPEG; extract text where applicable; store/preview images; persist locally. | `FR-ING-01`, `FR-ING-04`, `FR-SET-02`, `NFR-05` | Backend tests, frontend test/build, restart/reopen demonstration. |
+| B. DFD workspace | Complete | Select/confirm system type and frameworks; generate structured DFD through provider interface; show evidence and confidence; edit canvas; approve explicitly. | `FR-ING-02`, `FR-ING-03`, `FR-DFD-01`–`05`, `NFR-04` | Schema tests, approval-gate test, editable canvas and production build. |
+| C. Graph knowledge | Not started | Import ATT&CK, ATLAS, CAPEC, CWE; create text/vector indexes; hybrid search; one-hop expansion; read-only deterministic lookup. | `FR-THR-04`, part of `FR-THR-06`, `NFR-06` | Import manifest, retrieval tests, invented-ID rejection test. |
+| D. Threat generation | Not started | Multistep enumerate/map/mitigate/self-review flow; STRIDE; ATT&CK and conditional ATLAS; risk; schema validation; Qwen with DeepSeek fallback through OpenRouter. | `FR-THR-01`–`07`, `FR-OUT-01`, `FR-OUT-02`, `FR-SET-01`, `NFR-03` | Fake-provider integration tests and one approved live demo. |
+| E. Review and export | Not started | Threat detail, evidence, filters, accept/reject/edit/bulk review, optional risk methods, JSON and PDF/DOCX report. | `FR-REV-01`–`03`, `FR-OUT-03`–`06` | UI/API tests and exported sample report. |
+| F. Change handling | Not started | Detect element changes; regenerate all, update affected, or keep stale threats. | `FR-CHG-01` | Three-path integration demonstration. |
+| G. Comparison/evaluation | Not started | Independent Qwen/DeepSeek sets from same DFD/evidence; three goldens; precision, recall, mapping accuracy, invalid-ID rate. | `FR-EVA-01`–`04`, `NFR-01` | Replayable metric report and zero-invalid-ID gate. |
+| H. Packaging/final demo | Not started | Clean setup, licenses, security checks, uninterrupted demo, documentation. | `NFR-02`, `NFR-05`–`07` | Clean-machine setup under 15 minutes and final traceability evidence. |
 
 ## Dependency order
 

@@ -21,6 +21,8 @@ The authoritative schema is [dfd.schema.json](../schemas/dfd.schema.json). A DFD
 
 Every AI-extracted element includes a short rationale and at least one evidence item with a source-document ID, a human-readable locator such as “page 3” or “paragraph 12,” and an optional quote. User-created elements may have empty evidence and are marked `user_added`.
 
+Canvas geometry is stored separately from semantic DFD content. It may contain node positions and deterministic edge-routing points. Changing layout geometry does not change flow endpoints, boundary membership, evidence, approval state, or DFD version. Generated drafts receive an automatic left-to-right layout; saved manual positions are restored unchanged until the analyst explicitly requests re-layout.
+
 ## Application validation
 
 JSON Schema validates shape and types. The backend additionally checks:

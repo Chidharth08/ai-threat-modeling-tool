@@ -2,11 +2,31 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import App from "./App";
+import App, { api, DFD_GENERATION_TIMEOUT_MS } from "./App";
 
 test("shows project creation and every supported input type", () => {
   const markup = renderToStaticMarkup(<App />);
   assert.match(markup, /Threat Modeling Workspace/i);
+  assert.match(markup, /Checkpoint B/i);
+  assert.match(markup, /approved, editable data-flow diagram/i);
   assert.match(markup, /Create project/i);
   assert.match(markup, /PDF, DOCX, Markdown, text, PNG, and JPEG/i);
+});
+
+test("API helper aborts a request at its deadline with a clear message", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      );
+    })) as typeof fetch;
+
+  await assert.rejects(api("/slow", undefined, 5), /timed out/i);
+  globalThis.fetch = originalFetch;
+});
+
+test("DFD generation deadline covers two bounded provider attempts", () => {
+  assert.equal(DFD_GENERATION_TIMEOUT_MS, 240_000);
+  assert.ok(DFD_GENERATION_TIMEOUT_MS > 2 * 75_000 + 2_000);
 });
