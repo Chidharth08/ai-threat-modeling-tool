@@ -17,7 +17,7 @@ This document proves that simplifying the engineering approach did not remove th
 | Output | `FR-OUT-01`–`06` | `004` | Mitigation/risk assertions and export demo. PDF or DOCX is required; JSON is Should. Optional risk/control mapping follows the original tier. |
 | Change handling | `FR-CHG-01` | `002` | Demo regenerate all, update affected, and keep existing. |
 | Provider switch | `FR-SET-01`, `NFR-02` | `005`, `008` | Configuration switch, disclosure gate, and fallback test. Local provider remains explicitly deferred by user decision. |
-| Evaluation/comparison | `FR-EVA-01`–`04` | `007` | Three-fixture metrics and same-DFD Qwen/DeepSeek comparison. |
+| Evaluation/comparison | `FR-EVA-01`–`04` | `007` | Three-fixture metrics and same-DFD `openai/gpt-5.4-mini`/DeepSeek comparison. |
 | Packaging/quality | `NFR-01`, `NFR-06`, `NFR-07` | `000`, `007`, `008` | Baseline timing, license register, and clean install in under 15 minutes. Local timing is deferred with local inference. |
 
 All 32 functional and 7 nonfunctional requirement IDs remain present in [requirements.md](../000-product-scope/requirements.md). Must items drive the end-to-end path; Should and Could items are implemented after that path unless needed by an explicit user decision (notably model comparison and three-way change handling).
@@ -55,12 +55,27 @@ The following are not requirements in the SRS and are therefore postponed: immut
 - Exported example report.
 - Evaluation output for all three fixtures.
 - Proof of zero invalid technique IDs.
-- Qwen/DeepSeek comparison from the same approved DFD.
+- `openai/gpt-5.4-mini`/DeepSeek comparison from the same approved DFD.
 - Clean-machine installation timing and license register.
 
 ## Implementation evidence
 
+Checkpoint C graph-knowledge implementation and validation are complete.
+Evidence includes pinned four-source
+normalization, versioned embeddings, staged Neo4j snapshots, atomic publication,
+hybrid retrieval, one-hop expansion, typed evidence, deterministic mapping
+validation, a manual import command, fake-backed tests, and a separately marked
+synthetic local-Neo4j demonstration. The final fake-backed backend suite passed
+100 tests on 2026-11-21; frontend tests and the production build passed;
+dependency checks passed; and the credentialed synthetic local Neo4j integration
+test was run separately and passed. The completed pinned-source import and the
+v3 evaluation report record the import identity, versions, and retrieval
+settings. The report remains illustrative with labels pending independent
+review, not an accuracy benchmark, and records the known T1698 and CWE-918
+retrieval misses.
+
 | Checkpoint | Status | Evidence |
 | --- | --- | --- |
 | A — project and input | Complete, 2026-11-12 | 10 backend tests passed; frontend workflow test passed; TypeScript/esbuild production build passed; `pip check` clean; full `npm audit` reported zero vulnerabilities. Supports PDF, DOCX, Markdown, text, PNG, and JPEG with local persistence and deletion. |
-| B — DFD workspace | Complete, updated 2026-11-13 | Provider-neutral OpenRouter adapter with configurable Qwen primary, structured multimodal extraction, authoritative DFD validation, settings/consent persistence, editable React Flow canvas, explicit approval, and server-side threat gate. Automated provider/API/UI tests and production build pass without live API use. |
+| B — DFD workspace | Complete, updated 2026-11-13 | Provider-neutral OpenRouter adapter with configurable `openai/gpt-5.4-mini` primary, structured multimodal extraction, authoritative DFD validation, settings/consent persistence, editable React Flow canvas, explicit approval, and server-side threat gate. Automated provider/API/UI tests and production build pass without live API use. |
+| C — graph knowledge | Complete, 2026-11-21 | Pinned ATT&CK 20.1, ATLAS 2026.10, CAPEC 3.9, and CWE 5.0 import; completed snapshot publication; typed bounded retrieval; deterministic mapping validation; 100 backend tests, 9 frontend tests, production build and dependency checks passed; separate synthetic local Neo4j integration passed. The 21-case v3 retrieval report is illustrative and pending independent label review; T1698 and CWE-918 misses are documented. |

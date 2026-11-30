@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Weakness_Catalog xmlns="http://cwe.mitre.org/cwe-7"
+                  Name="CWE"
+                  Version="5.0"
+                  Date="2026-10-27">
+  <Weaknesses>
+    <Weakness ID="79" Name="Improper Neutralization of Input During Web Page Generation" Abstraction="Base" Structure="Simple" Status="Stable">
+      <Description>The product does not neutralize user-controlled input before placing it in web output.</Description>
+    </Weakness>
+  </Weaknesses>
+</Weakness_Catalog>

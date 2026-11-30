@@ -25,11 +25,20 @@ For each DFD target or threat query:
 
 1. Run full-text search.
 2. Run vector similarity search using the configured embedding model/index.
-3. Merge both ranked lists with a simple documented rank-fusion function.
-4. Take a small seed set (default 8).
-5. Expand one hop over an allowlist of useful relationships.
-6. Deduplicate and cap the final evidence bundle (default 40 records).
-7. Send IDs, names, descriptions, dataset, and relationship context to the generation model.
+3. Exclude inactive and revoked records before fusion and again before adding
+   expanded evidence.
+4. Merge both ranked lists with a simple documented rank-fusion function.
+5. Take a small seed set (default 8).
+6. Expand one hop over an allowlist of useful relationships. When the bounded
+   candidate set is dense, select neighbors deterministically across
+   seed/relationship/direction buckets rather than allowing one dense seed to
+   consume the node budget; cross-dataset links are considered first.
+7. Deduplicate and cap the final evidence bundle (default 40 records).
+8. After the final node set is fixed, retrieve a deterministically ordered,
+   separately capped induced edge set: every allowlisted directed relationship
+   whose source and target are both in that node set. This edge-completion step
+   never adds nodes and therefore does not expand beyond one hop.
+9. Send IDs, names, descriptions, dataset, and relationship context to the generation model.
 
 These defaults are configuration values, not acceptance-critical magic numbers.
 

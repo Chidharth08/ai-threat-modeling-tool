@@ -1,0 +1,30 @@
+{
+  "type": "bundle",
+  "id": "bundle--00000000-0000-4000-8000-000000000001",
+  "objects": [
+    {
+      "type": "x-mitre-collection",
+      "id": "x-mitre-collection--00000000-0000-4000-8000-000000000001",
+      "name": "Enterprise ATT&CK",
+      "x_mitre_version": "20.1"
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--00000000-0000-4000-8000-000000000119",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Exploit Public-Facing Application",
+      "description": "Adversaries may exploit a weakness in an Internet-facing host or system.",
+      "revoked": false,
+      "x_mitre_deprecated": false,
+      "external_references": [
+        {
+          "source_name": "mitre-attack",
+          "external_id": "T1190",
+          "url": "https://attack.mitre.org/techniques/T1190/"
+        }
+      ]
+    }
+  ]
+}

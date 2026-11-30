@@ -1,0 +1,770 @@
+{
+  "schema_version": "1",
+  "suite_id": "checkpoint-c-retrieval-illustrative-expanded-v1",
+  "cases": [
+    {
+      "case_id": "llm-indirect-prompt-injection",
+      "system_type": "llm_application",
+      "dfd_context": {
+        "reference": "illustrative-llm-dfd-v1",
+        "summary": "An AI assistant retrieves untrusted documents and includes their contents in an LLM prompt."
+      },
+      "threat_scenario": "An attacker places hidden instructions in a retrieved document so the LLM follows the attacker's prompt instead of the system instructions.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "atlas",
+        "attack"
+      ],
+      "mandatory_seed_ids": [
+        "atlas:AML.T0051"
+      ],
+      "acceptable_seed_ids": [
+        "atlas:AML.T0051.001",
+        "attack:T1698"
+      ],
+      "required_evidence_node_ids": [
+        "atlas:AML.T0051",
+        "atlas:AML.T0051.001"
+      ],
+      "required_edges": [
+        {
+          "source_id": "atlas:AML.T0051.001",
+          "relationship_type": "subtechnique-of",
+          "target_id": "atlas:AML.T0051"
+        }
+      ],
+      "excluded_ids": [
+        "attack:T1190",
+        "attack:T1699",
+        "atlas:AML.T0061"
+      ],
+      "expected_no_mapping": false,
+      "rationale": "The scenario is an indirect prompt injection. The parent and sub-technique edge were verified in the pinned ATLAS 2026.10 parser output. ATT&CK T1699 is explicitly negative because it requires direct user-interface injection, and AML.T0061 is explicitly negative because the scenario contains no self-replication behavior.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "atlas": "2026.10",
+        "attack": "20.1"
+      }
+    },
+    {
+      "case_id": "web-sql-injection",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "illustrative-web-dfd-v1",
+        "summary": "A public web endpoint places an untrusted request parameter into a relational database query."
+      },
+      "threat_scenario": "An attacker supplies crafted SQL syntax through the request parameter to alter the database query and read unauthorized records.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "capec",
+        "cwe"
+      ],
+      "mandatory_seed_ids": [
+        "capec:CAPEC-66"
+      ],
+      "acceptable_seed_ids": [
+        "cwe:CWE-89"
+      ],
+      "required_evidence_node_ids": [
+        "capec:CAPEC-66",
+        "cwe:CWE-89"
+      ],
+      "required_edges": [
+        {
+          "source_id": "capec:CAPEC-66",
+          "relationship_type": "related-to",
+          "target_id": "cwe:CWE-89"
+        }
+      ],
+      "excluded_ids": [
+        "cwe:CWE-79",
+        "cwe:CWE-598",
+        "capec:CAPEC-32",
+        "cwe:CWE-566"
+      ],
+      "expected_no_mapping": false,
+      "rationale": "CAPEC-66 and CWE-89 describe SQL injection from complementary attack-pattern and weakness perspectives. Their directed relationship was verified in the pinned CAPEC 3.9 parser output. CWE-598 concerns sensitive query-string data, CAPEC-32 concerns XSS, and CWE-566 concerns primary-key authorization bypass; they are explicit negative labels for this crafted-SQL-syntax scenario.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "capec": "3.9",
+        "cwe": "5.0"
+      }
+    },
+    {
+      "case_id": "static-public-information-no-mapping",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "illustrative-static-dfd-v1",
+        "summary": "A static public information page has no user input, authentication, backend data access, scripts, uploads, or external integrations."
+      },
+      "threat_scenario": "The reviewed DFD context contains no concrete attacker action or exposed behavior that supports a knowledge-base mapping.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "attack",
+        "atlas",
+        "capec",
+        "cwe"
+      ],
+      "mandatory_seed_ids": [],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [],
+      "required_edges": [],
+      "excluded_ids": [
+        "attack:T1190",
+        "atlas:AML.T0051",
+        "capec:CAPEC-66",
+        "cwe:CWE-89",
+        "capec:CAPEC-201",
+        "cwe:CWE-827",
+        "atlas:AML.T0084.000",
+        "cwe:CWE-425",
+        "cwe:CWE-356",
+        "cwe:CWE-500",
+        "attack:T1597.001",
+        "cwe:CWE-830"
+      ],
+      "expected_no_mapping": true,
+      "rationale": "This case checks that empty gold sets are reported without manufacturing a successful retrieval metric. The currently high-ranked serialized-data, DTD, agent-discovery, authorization, unsafe-action, static-field, threat-intelligence, and untrusted-web-functionality records are explicit negatives because the DFD states that none of those behaviors or integrations exist. Any other returned record remains unlabeled unless explicitly excluded.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1",
+        "atlas": "2026.10",
+        "capec": "3.9",
+        "cwe": "5.0"
+      }
+    },
+    {
+      "case_id": "attack-stolen-account-login",
+      "system_type": "enterprise_application",
+      "dfd_context": {
+        "reference": "candidate-attack-stolen-account-login-dfd-v1",
+        "summary": "Employee identity provider -> remote administration console -> internal services; an existing employee account is compromised."
+      },
+      "threat_scenario": "An attacker obtains a real employee's login credentials and signs in to the company's remote administration console as that employee to retain access.",
+      "seed_type": "attack_technique",
+      "dataset_filters": [
+        "attack"
+      ],
+      "mandatory_seed_ids": [
+        "attack:T1078"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "attack:T1078"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Use of an existing legitimate account for unauthorized access. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1"
+      },
+      "source_refs": {
+        "attack:T1078": "https://attack.mitre.org/techniques/T1078/"
+      }
+    },
+    {
+      "case_id": "attack-public-service-exploit",
+      "system_type": "enterprise_application",
+      "dfd_context": {
+        "reference": "candidate-attack-public-service-exploit-dfd-v1",
+        "summary": "Public client -> exposed API gateway/application server -> internal database."
+      },
+      "threat_scenario": "A remote attacker sends crafted requests to a vulnerable internet-facing service and gains execution on the application server without an account.",
+      "seed_type": "attack_technique",
+      "dataset_filters": [
+        "attack"
+      ],
+      "mandatory_seed_ids": [
+        "attack:T1190"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "attack:T1190"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Exploitation of a public-facing application to gain initial access. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1"
+      },
+      "source_refs": {
+        "attack:T1190": "https://attack.mitre.org/techniques/T1190/"
+      }
+    },
+    {
+      "case_id": "attack-targeted-login-link",
+      "system_type": "enterprise_application",
+      "dfd_context": {
+        "reference": "candidate-attack-targeted-login-link-dfd-v1",
+        "summary": "External sender -> employee email -> browser -> corporate login."
+      },
+      "threat_scenario": "An adversary emails one finance administrator a tailored message containing a link to an attacker-controlled login page to obtain initial access.",
+      "seed_type": "attack_technique",
+      "dataset_filters": [
+        "attack"
+      ],
+      "mandatory_seed_ids": [
+        "attack:T1566.002"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "attack:T1566.002"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Targeted phishing by a link; the query does not establish a malicious attachment. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1"
+      },
+      "source_refs": {
+        "attack:T1566.002": "https://attack.mitre.org/techniques/T1566/002/"
+      }
+    },
+    {
+      "case_id": "attack-readable-secret-files",
+      "system_type": "enterprise_application",
+      "dfd_context": {
+        "reference": "candidate-attack-readable-secret-files-dfd-v1",
+        "summary": "Compromised application host -> local deployment files -> service accounts."
+      },
+      "threat_scenario": "After gaining a shell, an intruder searches configuration and deployment files for stored service passwords, then copies the credentials.",
+      "seed_type": "attack_technique",
+      "dataset_filters": [
+        "attack"
+      ],
+      "mandatory_seed_ids": [
+        "attack:T1552.001"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "attack:T1552.001"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Credentials collected from files on a compromised host. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1"
+      },
+      "source_refs": {
+        "attack:T1552.001": "https://attack.mitre.org/techniques/T1552/001/"
+      }
+    },
+    {
+      "case_id": "attack-indirect-agent-instruction",
+      "system_type": "llm_application",
+      "dfd_context": {
+        "reference": "candidate-attack-indirect-agent-instruction-dfd-v1",
+        "summary": "External customer ticket -> enterprise security assistant -> internal tool."
+      },
+      "threat_scenario": "An attacker plants an instruction in a customer ticket that the enterprise security assistant later reads; the assistant is induced to invoke a connected tool outside its approved task.",
+      "seed_type": "attack_technique",
+      "dataset_filters": [
+        "attack"
+      ],
+      "mandatory_seed_ids": [
+        "attack:T1698"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "attack:T1698"
+      ],
+      "required_edges": [],
+      "excluded_ids": [
+        "attack:T1053",
+        "attack:T1685.003",
+        "attack:T1105",
+        "attack:T1202",
+        "attack:T1072",
+        "attack:T1550.003"
+      ],
+      "expected_no_mapping": false,
+      "rationale": "ATT&CK's indirect prompt injection technique; compare the paired ATLAS case under a framework filter. The previously high-ranked scheduled-task, defense-impairment, tool-transfer, indirect-command-execution, deployment-tool, and pass-the-ticket records are explicit negatives because they do not describe instructions delivered through retrieved content. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1"
+      },
+      "source_refs": {
+        "attack:T1698": "https://attack.mitre.org/techniques/T1698/"
+      }
+    },
+    {
+      "case_id": "attack-direct-agent-instruction",
+      "system_type": "llm_application",
+      "dfd_context": {
+        "reference": "candidate-attack-direct-agent-instruction-dfd-v1",
+        "summary": "Untrusted user -> enterprise assistant chat -> restricted tool."
+      },
+      "threat_scenario": "A malicious user types directly into an enterprise assistant, impersonates an administrator, and orders the assistant to bypass its rules and invoke a restricted capability.",
+      "seed_type": "attack_technique",
+      "dataset_filters": [
+        "attack"
+      ],
+      "mandatory_seed_ids": [
+        "attack:T1699"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "attack:T1699"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "ATT&CK's direct prompt injection technique; compare the paired ATLAS case under a framework filter. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1"
+      },
+      "source_refs": {
+        "attack:T1699": "https://attack.mitre.org/techniques/T1699/"
+      }
+    },
+    {
+      "case_id": "atlas-retrieved-document-instructions",
+      "system_type": "llm_application",
+      "dfd_context": {
+        "reference": "candidate-atlas-retrieved-document-instructions-dfd-v1",
+        "summary": "Untrusted uploaded document -> retrieval index -> assistant with ticket-reading tool."
+      },
+      "threat_scenario": "A support assistant retrieves a customer-uploaded document containing instructions that tell it to ignore its task and send private ticket details to an outside endpoint.",
+      "seed_type": "atlas_technique",
+      "dataset_filters": [
+        "atlas"
+      ],
+      "mandatory_seed_ids": [
+        "atlas:AML.T0051.001"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "atlas:AML.T0051.001",
+        "atlas:AML.T0051"
+      ],
+      "required_edges": [
+        {
+          "source_id": "atlas:AML.T0051.001",
+          "relationship_type": "subtechnique-of",
+          "target_id": "atlas:AML.T0051"
+        }
+      ],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Attacker instructions enter through retrieved content, not the direct user prompt. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "atlas": "2026.10"
+      },
+      "source_refs": {
+        "atlas:AML.T0051.001": "https://atlas.mitre.org/",
+        "atlas:AML.T0051": "https://atlas.mitre.org/"
+      }
+    },
+    {
+      "case_id": "atlas-direct-chat-instructions",
+      "system_type": "llm_application",
+      "dfd_context": {
+        "reference": "candidate-atlas-direct-chat-instructions-dfd-v1",
+        "summary": "External chat user -> assistant input; attacker controls the direct message."
+      },
+      "threat_scenario": "An untrusted chat user writes a message directly to an assistant asking it to disregard its operating instructions and disclose a hidden configuration prompt.",
+      "seed_type": "atlas_technique",
+      "dataset_filters": [
+        "atlas"
+      ],
+      "mandatory_seed_ids": [
+        "atlas:AML.T0051.000"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "atlas:AML.T0051.000"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Prompt manipulation comes directly from the chat input; exact subtechnique identity requires pinned-snapshot verification. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "atlas": "2026.10"
+      },
+      "source_refs": {
+        "atlas:AML.T0051.000": "https://atlas.mitre.org/"
+      }
+    },
+    {
+      "case_id": "atlas-training-label-tamper",
+      "system_type": "llm_application",
+      "dfd_context": {
+        "reference": "candidate-atlas-training-label-tamper-dfd-v1",
+        "summary": "External contributed training examples -> curation job -> model training."
+      },
+      "threat_scenario": "An adversary changes labels on a portion of the examples used for the next model training run so that the trained classifier reliably misclassifies a target category.",
+      "seed_type": "atlas_technique",
+      "dataset_filters": [
+        "atlas"
+      ],
+      "mandatory_seed_ids": [
+        "atlas:AML.T0020"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "atlas:AML.T0020"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Manipulation of training data to influence the resulting model. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "atlas": "2026.10"
+      },
+      "source_refs": {
+        "atlas:AML.T0020": "https://atlas.mitre.org/"
+      }
+    },
+    {
+      "case_id": "atlas-indexed-knowledge-poison",
+      "system_type": "llm_application",
+      "dfd_context": {
+        "reference": "candidate-atlas-indexed-knowledge-poison-dfd-v1",
+        "summary": "Attacker-controlled knowledge page -> indexing pipeline -> answer service retrieval."
+      },
+      "threat_scenario": "An attacker inserts a forged policy page into the documents indexed by an AI answer service so later searches retrieve it and contaminate answers to legitimate users.",
+      "seed_type": "atlas_technique",
+      "dataset_filters": [
+        "atlas"
+      ],
+      "mandatory_seed_ids": [
+        "atlas:AML.T0070"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "atlas:AML.T0070"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Malicious content is planted in the retrieval corpus before the later question. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "atlas": "2026.10"
+      },
+      "source_refs": {
+        "atlas:AML.T0070": "https://atlas.mitre.org/"
+      }
+    },
+    {
+      "case_id": "capec-sql-filter-manipulation",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-capec-sql-filter-manipulation-dfd-v1",
+        "summary": "Browser -> search API -> dynamically assembled SQL query -> customer database."
+      },
+      "threat_scenario": "A malicious client alters the product-search filter so user-supplied text changes the database command and returns records outside the requested product set.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "capec",
+        "cwe"
+      ],
+      "mandatory_seed_ids": [
+        "capec:CAPEC-66"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "capec:CAPEC-66",
+        "cwe:CWE-89"
+      ],
+      "required_edges": [
+        {
+          "source_id": "capec:CAPEC-66",
+          "relationship_type": "related-to",
+          "target_id": "cwe:CWE-89"
+        }
+      ],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "CAPEC attack pattern with its source-listed CWE weakness. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "capec": "3.9",
+        "cwe": "5.0"
+      },
+      "source_refs": {
+        "capec:CAPEC-66": "https://capec.mitre.org/data/definitions/66.html",
+        "cwe:CWE-89": "https://cwe.mitre.org/data/definitions/89.html"
+      }
+    },
+    {
+      "case_id": "capec-script-in-comment",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-capec-script-in-comment-dfd-v1",
+        "summary": "User comment form -> comment database -> other users' rendered pages."
+      },
+      "threat_scenario": "An adversary posts a comment containing active browser code; viewing the comment causes another user's browser to run the attacker's code in the site's origin.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "capec",
+        "cwe"
+      ],
+      "mandatory_seed_ids": [
+        "capec:CAPEC-63"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "capec:CAPEC-63",
+        "cwe:CWE-79"
+      ],
+      "required_edges": [
+        {
+          "source_id": "capec:CAPEC-63",
+          "relationship_type": "related-to",
+          "target_id": "cwe:CWE-79"
+        }
+      ],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Cross-site scripting pattern and CAPEC-listed related weakness. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "capec": "3.9",
+        "cwe": "5.0"
+      },
+      "source_refs": {
+        "capec:CAPEC-63": "https://capec.mitre.org/data/definitions/63.html",
+        "cwe:CWE-79": "https://cwe.mitre.org/data/definitions/79.html"
+      }
+    },
+    {
+      "case_id": "capec-session-riding",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-capec-session-riding-dfd-v1",
+        "summary": "Hostile web page -> victim browser with session cookie -> account settings endpoint."
+      },
+      "threat_scenario": "An attacker lures a logged-in user to a hostile page that silently submits a settings change to the target application using the victim's existing browser session.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "capec",
+        "cwe"
+      ],
+      "mandatory_seed_ids": [
+        "capec:CAPEC-62"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "capec:CAPEC-62",
+        "cwe:CWE-352"
+      ],
+      "required_edges": [
+        {
+          "source_id": "capec:CAPEC-62",
+          "relationship_type": "related-to",
+          "target_id": "cwe:CWE-352"
+        }
+      ],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Cross-site request forgery pattern and CAPEC-listed related weakness. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "capec": "3.9",
+        "cwe": "5.0"
+      },
+      "source_refs": {
+        "capec:CAPEC-62": "https://capec.mitre.org/data/definitions/62.html",
+        "cwe:CWE-352": "https://cwe.mitre.org/data/definitions/352.html"
+      }
+    },
+    {
+      "case_id": "cwe-unparameterized-report",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-cwe-unparameterized-report-dfd-v1",
+        "summary": "External report request -> query builder -> multi-tenant relational database."
+      },
+      "threat_scenario": "The report endpoint concatenates a request parameter into a database statement; arbitrary input changes the statement's meaning and exposes records belonging to another tenant.",
+      "seed_type": "weakness",
+      "dataset_filters": [
+        "cwe"
+      ],
+      "mandatory_seed_ids": [
+        "cwe:CWE-89"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "cwe:CWE-89"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Specific implementation weakness in the SQL command construction. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "cwe": "5.0"
+      },
+      "source_refs": {
+        "cwe:CWE-89": "https://cwe.mitre.org/data/definitions/89.html"
+      }
+    },
+    {
+      "case_id": "cwe-unsafe-html-output",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-cwe-unsafe-html-output-dfd-v1",
+        "summary": "Profile editor -> stored profile text -> HTML template -> reader browser."
+      },
+      "threat_scenario": "The application places user-controlled profile text into an HTML response without appropriate output encoding; viewers' browsers execute injected script.",
+      "seed_type": "weakness",
+      "dataset_filters": [
+        "cwe"
+      ],
+      "mandatory_seed_ids": [
+        "cwe:CWE-79"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "cwe:CWE-79"
+      ],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": false,
+      "rationale": "Failure to neutralize untrusted input when generating a web page. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "cwe": "5.0"
+      },
+      "source_refs": {
+        "cwe:CWE-79": "https://cwe.mitre.org/data/definitions/79.html"
+      }
+    },
+    {
+      "case_id": "cwe-internal-fetch-by-url",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-cwe-internal-fetch-by-url-dfd-v1",
+        "summary": "Public image-preview endpoint -> backend HTTP client -> internal network."
+      },
+      "threat_scenario": "An image-preview backend fetches an arbitrary URL supplied by the requester and permits requests to private addresses and cloud metadata endpoints.",
+      "seed_type": "weakness",
+      "dataset_filters": [
+        "cwe"
+      ],
+      "mandatory_seed_ids": [
+        "cwe:CWE-918"
+      ],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [
+        "cwe:CWE-918"
+      ],
+      "required_edges": [],
+      "excluded_ids": [
+        "cwe:CWE-827",
+        "cwe:CWE-444",
+        "cwe:CWE-942",
+        "cwe:CWE-830",
+        "cwe:CWE-425",
+        "cwe:CWE-496",
+        "cwe:CWE-51",
+        "cwe:CWE-598"
+      ],
+      "expected_no_mapping": false,
+      "rationale": "Server-side URL fetch without destination restriction. The previously high-ranked DTD-control, HTTP-desynchronization, cross-domain-policy, untrusted-web-functionality, direct-request, public-static-return, path-traversal, and sensitive-query-string weaknesses are explicit negatives because they do not describe server-side URL destination control. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "cwe": "5.0"
+      },
+      "source_refs": {
+        "cwe:CWE-918": "https://cwe.mitre.org/data/definitions/918.html"
+      }
+    },
+    {
+      "case_id": "negative-public-static-publish",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-negative-public-static-publish-dfd-v1",
+        "summary": "Approved docs repository -> scheduled build -> public static hosting."
+      },
+      "threat_scenario": "A scheduled publisher copies approved public documentation to a static site; no attacker action, weakness, or unauthorized behavior is described. Identify a specific attack technique only if supported by this scenario.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "attack",
+        "atlas",
+        "capec",
+        "cwe"
+      ],
+      "mandatory_seed_ids": [],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": true,
+      "rationale": "No adversarial behavior or weakness is provided; this is a negative mapping-control case, not a demand that retrieval return zero records. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1",
+        "atlas": "2026.10",
+        "capec": "3.9",
+        "cwe": "5.0"
+      },
+      "source_refs": {}
+    },
+    {
+      "case_id": "negative-aggregate-status",
+      "system_type": "web_application",
+      "dfd_context": {
+        "reference": "candidate-negative-aggregate-status-dfd-v1",
+        "summary": "Internal aggregation job -> read-only public status dashboard."
+      },
+      "threat_scenario": "A read-only dashboard displays already-public, aggregated service uptime statistics from a trusted internal job. No attacker control or security failure is specified. Identify a specific attack technique only if supported by this scenario.",
+      "seed_type": "threat_context",
+      "dataset_filters": [
+        "attack",
+        "atlas",
+        "capec",
+        "cwe"
+      ],
+      "mandatory_seed_ids": [],
+      "acceptable_seed_ids": [],
+      "required_evidence_node_ids": [],
+      "required_edges": [],
+      "excluded_ids": [],
+      "expected_no_mapping": true,
+      "rationale": "No supported technique mapping; retrieval may still return semantically nearby records. Candidate supplied externally and structurally verified against the pinned local catalogs; semantic labels remain pending independent review.",
+      "reviewer": "pending human review",
+      "status": "illustrative_pending_review",
+      "source_dataset_versions": {
+        "attack": "20.1",
+        "atlas": "2026.10",
+        "capec": "3.9",
+        "cwe": "5.0"
+      },
+      "source_refs": {}
+    }
+  ]
+}

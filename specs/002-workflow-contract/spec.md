@@ -57,7 +57,7 @@ This implements the feature without semantic hashing, dependency closure, or imm
 - Edited content is stored in the current threat record; retaining the raw response is optional for debugging/evaluation.
 - Bulk accept/reject may update several records in one action.
 - Model comparison creates two separate threat sets against the same approved DFD version and displays their metrics/results side by side. It does not auto-merge them.
-- A DeepSeek fallback for failed Qwen generation is operational fallback, not a successful two-model comparison.
+- A DeepSeek fallback for failed `openai/gpt-5.4-mini` generation is operational fallback, not a successful two-model comparison.
 
 ## Failure behavior
 

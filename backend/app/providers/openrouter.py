@@ -6,10 +6,13 @@ from typing import Any
 
 import httpx
 
-from .base import ProviderError, StructuredRequest
+from .base import EmbeddingResult, EmbeddingTask, ProviderError, StructuredRequest
 
 
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_EMBEDDINGS_URL = "https://openrouter.ai/api/v1/embeddings"
+PINNED_EMBEDDING_MODEL = "openai/text-embedding-3-small"
+PINNED_EMBEDDING_DIMENSIONS = 1536
 
 
 class OpenRouterProvider:
@@ -26,6 +29,8 @@ class OpenRouterProvider:
         prompt_cost_per_token: float,
         completion_cost_per_token: float,
         client: Any = None,
+        embedding_model: str = PINNED_EMBEDDING_MODEL,
+        embedding_dimensions: int = PINNED_EMBEDDING_DIMENSIONS,
     ) -> None:
         self.model = model
         self._api_key = api_key
@@ -35,6 +40,8 @@ class OpenRouterProvider:
         self._prompt_cost_per_token = prompt_cost_per_token
         self._completion_cost_per_token = completion_cost_per_token
         self._client = client or httpx.Client()
+        self.embedding_model = embedding_model
+        self.embedding_dimensions = embedding_dimensions
 
     def _estimated_max_cost(self, request: StructuredRequest) -> float:
         schema_text = json.dumps(request.response_schema, separators=(",", ":"))
@@ -250,3 +257,108 @@ class OpenRouterProvider:
                 retryable=True,
             )
         return parsed
+
+    def embed(self, texts: list[str], task_type: EmbeddingTask) -> EmbeddingResult:
+        if not texts or any(not isinstance(text, str) or not text.strip() for text in texts):
+            raise ProviderError(
+                "Embedding input must contain non-empty text",
+                code="invalid_embedding_input",
+                retryable=False,
+            )
+        if task_type not in {"search_document", "search_query"}:
+            raise ProviderError(
+                "Unknown embedding task type",
+                code="invalid_embedding_input",
+                retryable=False,
+            )
+        try:
+            response = self._client.post(
+                OPENROUTER_EMBEDDINGS_URL,
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self.embedding_model,
+                    "input": texts,
+                    "dimensions": self.embedding_dimensions,
+                    "input_type": task_type,
+                    "encoding_format": "float",
+                },
+                timeout=self._timeout_seconds,
+            )
+        except httpx.TimeoutException as error:
+            raise ProviderError(
+                "OpenRouter embedding request timed out",
+                code="provider_timeout",
+                retryable=True,
+            ) from error
+        except httpx.RequestError as error:
+            raise ProviderError(
+                f"OpenRouter embedding request failed ({self._safe_exception_detail(error)})",
+                code="provider_request_failed",
+                retryable=True,
+            ) from error
+
+        if response.status_code >= 400:
+            retryable = response.status_code in {408, 429, 500, 502, 503, 504}
+            detail = self._safe_error_detail(response)
+            message = f"OpenRouter embedding request failed (HTTP {response.status_code}"
+            if detail:
+                message += f": {detail}"
+            message += ")"
+            raise ProviderError(
+                message,
+                code="provider_request_failed",
+                retryable=retryable,
+            )
+
+        try:
+            payload = response.json()
+            response_model = payload["model"]
+            data = payload["data"]
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise ProviderError(
+                "OpenRouter returned a malformed embedding response",
+                code="invalid_embedding_response",
+                retryable=True,
+            ) from error
+        accepted_response_models = {self.embedding_model}
+        if self.embedding_model.startswith("openai/"):
+            accepted_response_models.add(self.embedding_model.removeprefix("openai/"))
+        if response_model not in accepted_response_models:
+            raise ProviderError(
+                "OpenRouter returned embeddings from an unexpected model "
+                f"({str(response_model)[:120]})",
+                code="embedding_model_mismatch",
+                retryable=False,
+            )
+        if not isinstance(data, list) or len(data) != len(texts):
+            raise ProviderError(
+                "OpenRouter returned the wrong number of embedding vectors",
+                code="invalid_embedding_response",
+                retryable=True,
+            )
+        try:
+            ordered = sorted(data, key=lambda item: item["index"])
+            if [item["index"] for item in ordered] != list(range(len(texts))):
+                raise ValueError("Embedding indexes are not contiguous")
+            vectors = [item["embedding"] for item in ordered]
+            result = EmbeddingResult(
+                vectors=vectors,
+                provider=self.name,
+                model=self.embedding_model,
+                dimensions=self.embedding_dimensions,
+                usage={
+                    key: value
+                    for key, value in payload.get("usage", {}).items()
+                    if isinstance(value, int)
+                },
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise ProviderError(
+                "OpenRouter returned invalid embedding vectors",
+                code="invalid_embedding_response",
+                retryable=True,
+            ) from error
+        return result

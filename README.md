@@ -19,7 +19,8 @@ Specifications `000` through `009` are the simplified PoC baseline. The traceabi
 
 ## Current implementation
 
-Checkpoints A and B are implemented:
+Checkpoints A and B are complete. Checkpoint C implementation is present and
+awaits its required validation run and completed pinned-source import manifest:
 
 - local project persistence and safe input for PDF, DOCX, Markdown, text, PNG, and JPEG;
 - local Docling conversion for structured PDF/DOCX Markdown, page renders, picture crops, and preview;
@@ -27,10 +28,42 @@ Checkpoints A and B are implemented:
 - explicit OpenRouter cloud-processing acknowledgement;
 - structured multimodal DFD generation with configurable `openai/gpt-5.4-mini`;
 - authoritative JSON Schema and deterministic evidence/cross-reference validation;
-- editable React Flow canvas with nodes, flows, trust boundaries, evidence, and confidence flags; and
+- editable React Flow canvas with nodes, flows, trust boundaries, evidence, and confidence flags;
 - explicit DFD approval enforced by the backend.
+- pinned ATT&CK 20.1, ATLAS 2026.10, CAPEC 3.9, and CWE 5.0 normalization;
+- OpenRouter `openai/text-embedding-3-small` embeddings at 1536 dimensions;
+- staged Neo4j snapshots with atomic active-snapshot publication;
+- full-text/vector hybrid retrieval with reciprocal-rank fusion and one-hop expansion; and
+- deterministic rejection of invented, out-of-evidence, revoked,
+  wrong-framework, CAPEC, and CWE technique mappings.
 
-Neo4j, GraphRAG, and threat generation have not started.
+Threat generation remains unimplemented until Checkpoint C validation is
+recorded. Runtime graph access is application-read-only: Neo4j Community Edition
+cannot enforce a database reader role, so its configured runtime user still has
+Community Edition's implied administrator permissions.
+
+### Neo4j and knowledge import
+
+Checkpoint C targets a local Neo4j Community Edition instance. Configure the
+`NEO4J_*`, `OPENROUTER_EMBEDDING_*`, and `KNOWLEDGE_*` values documented in
+`.env.example`. Import and runtime usernames are separate configuration values
+for operational clarity only; Community Edition cannot enforce different graph
+permissions between them.
+
+Obtain the four exact source artifacts listed in
+`plans/003-checkpoint-c-graph-knowledge.md`. Keep them outside Git. The ATLAS
+input must be the ATLAS-only `stix-atlas.json`, not the combined ATLAS plus
+Enterprise ATT&CK export.
+
+The manual importer is a Python module with an `import` subcommand and four
+local file arguments. It parses all sources, embeds normalized records, creates
+or verifies Neo4j schema/indexes, stages a complete snapshot, validates it,
+atomically publishes it, and prints the completed manifest as JSON. A failed
+import does not replace the previous active snapshot.
+
+The full-text and vector indexes contain only `CurrentKnowledgeRecord` nodes.
+Older snapshots remain in Neo4j for provenance but cannot enter current
+retrieval or mapping validation.
 
 ### Install and build
 

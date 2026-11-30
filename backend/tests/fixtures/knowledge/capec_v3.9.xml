@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Attack_Pattern_Catalog xmlns="http://capec.mitre.org/capec-3"
+                        Name="CAPEC"
+                        Version="3.9"
+                        Date="2026-01-01">
+  <Attack_Patterns>
+    <Attack_Pattern ID="100" Name="Overflow Buffers" Abstraction="Standard" Status="Stable">
+      <Description>An adversary attempts to cause a buffer overflow.</Description>
+    </Attack_Pattern>
+  </Attack_Patterns>
+</Attack_Pattern_Catalog>
