@@ -53,7 +53,7 @@ Three reference systems—web, mobile plus API, and LLM-based—are used for eva
 
 ## Scope interpretation
 
-The original Must/Should/Could labels remain in [requirements.md](requirements.md). They guide implementation order, not product deletion. A feature may use a deliberately simple PoC implementation. For example, persistence can use one local database, exports can be JSON plus Markdown/HTML, and “update affected” can use a conservative element-ID diff instead of a semantic dependency engine.
+The original Must/Should/Could labels remain in [requirements.md](requirements.md). They guide implementation order, not product deletion. A feature may use a deliberately simple PoC implementation. For example, persistence can use one local database, the reviewed report exports as both PDF and DOCX by the 2026-12-03 user decision, and “update affected” can use a conservative element-ID diff instead of a semantic dependency engine.
 
 ## Out of scope for the first PoC
 

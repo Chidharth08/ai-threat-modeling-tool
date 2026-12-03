@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/build.mjs --watch",
     "build": "tsc --noEmit && node scripts/build.mjs",
-    "test": "node --import tsx --test src/App.test.tsx src/dfd-utils.test.ts src/dfd-layout.test.ts"
+    "test": "node --import tsx --test src/App.test.tsx src/dfd-utils.test.ts src/dfd-layout.test.ts src/threat-review.test.ts src/dfd-change.test.ts"
   },
   "dependencies": {
     "@xyflow/react": "12.12.1",

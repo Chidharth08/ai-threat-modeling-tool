@@ -77,6 +77,20 @@ export type DFDRecord = {
   model?: string;
 };
 
+export type DfdChangeStrategy = "regenerate_all" | "update_affected" | "keep_existing";
+export type DfdChange = {
+  source_threat_set_id: string;
+  strategy: DfdChangeStrategy;
+  draft_version: number;
+  status: "pending" | "completed";
+  result_threat_set_id: string | null;
+  source_dfd_version: number;
+  added: string[];
+  changed: string[];
+  removed: string[];
+  full_reason: string | null;
+};
+
 export type DocumentRecord = {
   id: string;
   original_filename: string;
@@ -134,6 +148,19 @@ export type Threat = {
   mapping_decisions: MappingDecision[];
   review_status: "unreviewed" | "accepted" | "rejected" | "edited";
   review_notes?: string;
+  extensions?: { risk_assessment?: RiskAssessment | null; possible_duplicate?: boolean };
+};
+
+export type RiskAssessment =
+  | { method: "cvss"; score: number }
+  | { method: "dread"; factors: { damage: number; reproducibility: number; exploitability: number; affected_users: number; discoverability: number }; mean?: number }
+  | { method: "custom"; label: string; value: number };
+
+export type ThreatReviewRequest = {
+  threat_ids: string[];
+  decision: "accepted" | "rejected" | "edited";
+  notes?: string;
+  edited_threat?: Partial<Pick<Threat, "title" | "scenario" | "impact" | "rationale" | "mitigations" | "risk" | "mapping_decisions" | "extensions">>;
 };
 
 export type ThreatSet = {

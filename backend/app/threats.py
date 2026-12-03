@@ -532,8 +532,10 @@ class ThreatGenerationService:
             for candidate_id, evidence in evidence_by_candidate.items()
         }
 
-    def _generate_with(self, provider, project, dfd):
+    def _generate_with(self, provider, project, dfd, target_ids: set[str] | None = None):
         targets = derive_dfd_targets(dfd)
+        if target_ids is not None and (not target_ids or not target_ids.issubset(targets)):
+            raise ThreatValidationError("Affected target IDs must be nonempty current DFD targets")
         enumeration = self._call_stage(
             provider,
             StructuredRequest(
@@ -544,6 +546,7 @@ class ThreatGenerationService:
                     "in the supplied DFD. Use selected optional frameworks as threat context, "
                     "but do not invent framework identifiers. "
                     f"Selected frameworks: {json.dumps(project['frameworks'])}. "
+                    f"Allowed target IDs: {json.dumps(sorted(target_ids)) if target_ids is not None else 'all DFD targets'}. "
                     f"DFD data:\n{json.dumps(dfd, separators=(',', ':'))}"
                 ),
                 response_schema=ENUMERATION_SCHEMA,
@@ -561,7 +564,7 @@ class ThreatGenerationService:
         candidate_by_id = {item["candidate_id"]: item for item in candidates}
         for candidate in candidates:
             target = targets.get(candidate["target_id"])
-            if target is None or target.target_type != candidate["target_type"]:
+            if target is None or target.target_type != candidate["target_type"] or (target_ids is not None and candidate["target_id"] not in target_ids):
                 raise ThreatValidationError(
                     f"Candidate {candidate['candidate_id']} references an invalid DFD target"
                 )
@@ -859,10 +862,10 @@ class ThreatGenerationService:
             raise ThreatValidationError(f"Threat set is invalid: {errors[0].message}")
         return threat_set
 
-    def generate(self, project: dict, dfd: dict) -> dict:
+    def generate(self, project: dict, dfd: dict, *, target_ids: set[str] | None = None) -> dict:
         try:
-            return self._generate_with(self.primary_provider, project, dfd)
+            return self._generate_with(self.primary_provider, project, dfd, target_ids)
         except ThreatOperationalError as error:
             if self.fallback_provider is None or not error.fallback_eligible:
                 raise
-            return self._generate_with(self.fallback_provider, project, dfd)
+            return self._generate_with(self.fallback_provider, project, dfd, target_ids)

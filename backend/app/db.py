@@ -91,6 +91,16 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_threat_sets_project_created
                     ON threat_sets(project_id, created_at DESC);
 
+                CREATE TABLE IF NOT EXISTS dfd_changes (
+                    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                    source_dfd_json TEXT NOT NULL,
+                    source_threat_set_id TEXT NOT NULL,
+                    strategy TEXT NOT NULL,
+                    draft_version INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    result_threat_set_id TEXT
+                );
+
                 CREATE TABLE IF NOT EXISTS model_runs (
                     id TEXT PRIMARY KEY,
                     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -250,7 +260,7 @@ class Database:
             "updated_at": record["updated_at"],
         }
 
-    def save_dfd(self, project_id: str, dfd: dict, layout: dict, now: str) -> dict[str, Any]:
+    def save_dfd(self, project_id: str, dfd: dict, layout: dict, now: str, *, pending_change: dict | None = None) -> dict[str, Any]:
         current = self.get_dfd(project_id)
         created_at = current["created_at"] if current else now
         with self.connect() as connection:
@@ -277,10 +287,50 @@ class Database:
             connection.execute(
                 "UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id)
             )
+            if pending_change is not None:
+                connection.execute(
+                    """INSERT INTO dfd_changes(project_id, source_dfd_json,
+                    source_threat_set_id, strategy, draft_version, status)
+                    VALUES (?, ?, ?, ?, ?, 'pending')
+                    ON CONFLICT(project_id) DO UPDATE SET
+                    source_dfd_json=excluded.source_dfd_json,
+                    source_threat_set_id=excluded.source_threat_set_id,
+                    strategy=excluded.strategy,
+                    draft_version=excluded.draft_version,
+                    status='pending', result_threat_set_id=NULL""",
+                    (project_id, json.dumps(pending_change["source_dfd"]),
+                     pending_change["source_threat_set_id"], pending_change["strategy"],
+                     dfd["dfd_version"]),
+                )
+            if dfd["status"] == "approved":
+                connection.execute(
+                    """UPDATE dfd_changes SET status='completed'
+                    WHERE project_id=? AND draft_version=? AND strategy='keep_existing'""",
+                    (project_id, dfd["dfd_version"]),
+                )
         return self.get_dfd(project_id)
 
+    def get_dfd_change(self, project_id: str) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM dfd_changes WHERE project_id=?", (project_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        result["source_dfd"] = json.loads(result.pop("source_dfd_json"))
+        return result
+
+    def complete_dfd_change(self, project_id: str, threat_set_id: str | None = None) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                "UPDATE dfd_changes SET status='completed', result_threat_set_id=? WHERE project_id=?",
+                (threat_set_id, project_id),
+            )
+
     def save_threat_set(
-        self, threat_set: dict, *, expected_approved_at: str | None = None
+        self, threat_set: dict, *, expected_approved_at: str | None = None,
+        expected_change: dict | None = None,
     ) -> dict[str, Any]:
         with self.connect() as connection:
             if expected_approved_at is not None:
@@ -319,6 +369,17 @@ class Database:
                 "UPDATE projects SET updated_at = ? WHERE id = ?",
                 (threat_set["created_at"], threat_set["project_id"]),
             )
+            if expected_change is not None:
+                cursor = connection.execute(
+                    """UPDATE dfd_changes SET status='completed', result_threat_set_id=?
+                    WHERE project_id=? AND status='pending' AND draft_version=?
+                    AND source_threat_set_id=? AND strategy=?""",
+                    (threat_set["threat_set_id"], threat_set["project_id"],
+                     threat_set["dfd_version"], expected_change["source_threat_set_id"],
+                     expected_change["strategy"]),
+                )
+                if cursor.rowcount != 1:
+                    raise DfdPublicationConflict("DFD change choice changed during threat generation")
         result = self.get_threat_set(
             threat_set["project_id"], threat_set["threat_set_id"]
         )
@@ -362,6 +423,23 @@ class Database:
                 (project_id, threat_set_id),
             ).fetchone()
         return self._decode_threat_set(row, current_dfd) if row else None
+
+    def replace_threat_set(self, threat_set: dict) -> dict[str, Any]:
+        """Replace one reviewed set as a single SQLite transaction."""
+        with self.connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE threat_sets SET content_json = ?
+                WHERE project_id = ? AND threat_set_id = ?
+                """,
+                (json.dumps(threat_set), threat_set["project_id"], threat_set["threat_set_id"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Threat set not found")
+        result = self.get_threat_set(threat_set["project_id"], threat_set["threat_set_id"])
+        if result is None:
+            raise RuntimeError("Reviewed threat set could not be reloaded")
+        return result
 
     def record_model_run(
         self,

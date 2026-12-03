@@ -2,17 +2,24 @@ import { FormEvent, useEffect, useState } from "react";
 
 import DFDCanvas from "./DFDCanvas";
 import { layoutDfd } from "./dfd-layout";
+import { requiresDfdChangeChoice } from "./dfd-change";
 import {
   CanvasLayout,
   DFD,
   DFDRecord,
+  DfdChange,
+  DfdChangeStrategy,
   DocumentRecord,
   Framework,
   Project,
   ProjectSummary,
+  RiskAssessment,
   SystemType,
+  Threat,
+  ThreatReviewRequest,
   ThreatSet,
 } from "./types";
+import { eligibleMappingIds, filterThreats, reviewCounts } from "./threat-review";
 
 export const DFD_GENERATION_TIMEOUT_MS = 240_000;
 export const THREAT_GENERATION_TIMEOUT_MS = 960_000;
@@ -67,6 +74,9 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [selected, setSelected] = useState<Project | null>(null);
   const [dfdRecord, setDfdRecord] = useState<DFDRecord | null>(null);
+  const [savedDfd, setSavedDfd] = useState<DFD | null>(null);
+  const [dfdChange, setDfdChange] = useState<DfdChange | null>(null);
+  const [changeDialog, setChangeDialog] = useState<"save" | "generate" | null>(null);
   const [threatSets, setThreatSets] = useState<ThreatSet[]>([]);
   const [name, setName] = useState("");
   const [systemTypes, setSystemTypes] = useState<SystemType[]>([]);
@@ -100,13 +110,18 @@ export default function App() {
     const response = await fetch(`/api/projects/${projectId}/dfd`);
     if (response.status === 404) {
       setDfdRecord(null);
+      setSavedDfd(null);
+      setDfdChange(null);
       return;
     }
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       throw new Error(payload.detail || "Could not load DFD");
     }
-    setDfdRecord(await response.json());
+    const record: DFDRecord = await response.json();
+    setDfdRecord(record);
+    setSavedDfd(structuredClone(record.dfd));
+    setDfdChange(await api<DfdChange | null>(`/api/projects/${projectId}/dfd/change`));
     setDirty(false);
   };
 
@@ -214,13 +229,19 @@ export default function App() {
     }
   };
 
-  const generateDfd = async () => {
+  const requiresChangeChoice = (action: "save" | "generate") => Boolean(selected &&
+    requiresDfdChangeChoice(savedDfd, dfdRecord?.dfd || null, threatSets, action));
+
+  const generateDfd = async (strategy?: DfdChangeStrategy) => {
     if (!selected) return;
+    if (!strategy && requiresChangeChoice("generate")) { setChangeDialog("generate"); return; }
     setBusy(true);
     setMessage(null);
     try {
       const generated = await api<DFDRecord>(`/api/projects/${selected.id}/dfd/generate`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ change_strategy: strategy || null }),
       }, DFD_GENERATION_TIMEOUT_MS);
       const layout = await layoutDfd(generated.dfd);
       const saved = await api<DFDRecord>(`/api/projects/${selected.id}/dfd`, {
@@ -230,6 +251,8 @@ export default function App() {
       });
       const record = { ...saved, provider: generated.provider, model: generated.model };
       setDfdRecord(record);
+      setSavedDfd(structuredClone(record.dfd));
+      setDfdChange(await api<DfdChange | null>(`/api/projects/${selected.id}/dfd/change`));
       setDirty(false);
       await loadThreats(selected.id);
       setMessage(`Draft DFD generated with ${record.model || "the configured model"}.`);
@@ -240,17 +263,20 @@ export default function App() {
     }
   };
 
-  const saveDfd = async () => {
+  const saveDfd = async (strategy?: DfdChangeStrategy) => {
     if (!selected || !dfdRecord) return;
+    if (!strategy && requiresChangeChoice("save")) { setChangeDialog("save"); return; }
     setBusy(true);
     setMessage(null);
     try {
       const record = await api<DFDRecord>(`/api/projects/${selected.id}/dfd`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dfd: dfdRecord.dfd, layout: dfdRecord.layout }),
+        body: JSON.stringify({ dfd: dfdRecord.dfd, layout: dfdRecord.layout, change_strategy: strategy || null }),
       });
       setDfdRecord(record);
+      setSavedDfd(structuredClone(record.dfd));
+      setDfdChange(await api<DfdChange | null>(`/api/projects/${selected.id}/dfd/change`));
       setDirty(false);
       await loadThreats(selected.id);
       setMessage("DFD draft and canvas layout saved.");
@@ -271,6 +297,8 @@ export default function App() {
         method: "POST",
       });
       setDfdRecord(record);
+      setSavedDfd(structuredClone(record.dfd));
+      setDfdChange(await api<DfdChange | null>(`/api/projects/${selected.id}/dfd/change`));
       setMessage("DFD approved and ready for grounded threat generation.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not approve DFD");
@@ -298,6 +326,41 @@ export default function App() {
     }
   };
 
+  const applyDfdChange = async () => {
+    if (!selected || !dfdChange || dfdChange.status !== "pending") return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await api<ThreatSet>(`/api/projects/${selected.id}/threats/apply-dfd-change`, { method: "POST" }, THREAT_GENERATION_TIMEOUT_MS);
+      await loadThreats(selected.id);
+      setDfdChange(await api<DfdChange | null>(`/api/projects/${selected.id}/dfd/change`));
+      setMessage(`Applied ${dfdChange.strategy.replaceAll("_", " ")} for DFD version ${result.dfd_version}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not apply DFD change");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reviewThreats = async (threatSetId: string, request: ThreatReviewRequest) => {
+    if (!selected) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const updated = await api<ThreatSet>(
+        `/api/projects/${selected.id}/threats/${threatSetId}/review`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) },
+      );
+      setThreatSets((current) => current.map((item) => item.threat_set_id === threatSetId ? updated : item));
+      setMessage(`Reviewed ${request.threat_ids.length} threat${request.threat_ids.length === 1 ? "" : "s"}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Threat review failed");
+      throw error;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeProject = async () => {
     if (!selected || !window.confirm(`Delete “${selected.name}” and its documents?`)) return;
     setBusy(true);
@@ -305,6 +368,8 @@ export default function App() {
       await api<void>(`/api/projects/${selected.id}`, { method: "DELETE" });
       setSelected(null);
       setDfdRecord(null);
+      setSavedDfd(null);
+      setDfdChange(null);
       setThreatSets([]);
       await loadProjects();
     } catch (error) {
@@ -348,9 +413,9 @@ export default function App() {
     <main>
       <header>
         <div>
-          <p className="eyebrow">Checkpoint D</p>
+          <p className="eyebrow">Checkpoint E</p>
           <h1>Threat Modeling Workspace</h1>
-          <p className="subtitle">Turn an approved data-flow diagram into a grounded threat set.</p>
+          <p className="subtitle">Generate, review, and export grounded threats from an approved data-flow diagram.</p>
         </div>
         <div className="status"><span /> Local workspace</div>
       </header>
@@ -478,6 +543,14 @@ export default function App() {
                     </button>
                   </div>
 
+                  {dfdChange && <section className="change-banner">
+                    <b>DFD change: {dfdChange.strategy.replaceAll("_", " ")}</b>
+                    <span>Source DFD version {dfdChange.source_dfd_version} · {dfdChange.status === "pending" ? "Pending" : "Completed"}</span>
+                    {dfdChange.full_reason && <small>Update affected will regenerate all: {dfdChange.full_reason}.</small>}
+                    {dfdChange.status === "pending" && dfdRecord?.dfd.status === "approved" && <button disabled={busy} onClick={() => void applyDfdChange()}>Apply DFD change</button>}
+                    {dfdChange.status === "pending" && dfdRecord?.dfd.status === "draft" && <small>Approve the changed DFD before applying this choice.</small>}
+                  </section>}
+
                   {dfdRecord && (
                     <section className="dfd-card">
                       <div className="dfd-heading">
@@ -533,17 +606,34 @@ export default function App() {
                 </div>
               ) : (
                 <ThreatSetPanel
+                  key={selected.id}
                   threatSets={threatSets}
                   dfd={dfdRecord?.dfd || null}
                   busy={busy}
-                  canGenerate={dfdRecord?.dfd.status === "approved" && !dirty && !settingsDirty}
+                  canGenerate={dfdRecord?.dfd.status === "approved" && !dirty && !settingsDirty && dfdChange?.status !== "pending"}
                   onGenerate={generateThreats}
+                  dfdChange={dfdChange}
+                  onApplyDfdChange={applyDfdChange}
+                  onReview={reviewThreats}
+                  projectId={selected.id}
                 />
               )}
             </>
           )}
         </section>
       </section>
+      {changeDialog && <div className="modal-backdrop" role="presentation">
+        <section className="change-dialog" role="dialog" aria-modal="true" aria-label="Handle existing threats">
+          <h2>How should existing threats be handled?</h2>
+          <p>This DFD has a threat set. Your choice will be saved with the new draft. Threat generation waits until you approve the changed DFD.</p>
+          <div className="change-options">
+            <button onClick={() => { const action = changeDialog; setChangeDialog(null); void (action === "save" ? saveDfd("regenerate_all") : generateDfd("regenerate_all")); }}>Regenerate all <small>Create a complete new threat set after reapproval.</small></button>
+            <button onClick={() => { const action = changeDialog; setChangeDialog(null); void (action === "save" ? saveDfd("update_affected") : generateDfd("update_affected")); }}>Update affected <small>Regenerate changed elements and retain unchanged threats.</small></button>
+            <button onClick={() => { const action = changeDialog; setChangeDialog(null); void (action === "save" ? saveDfd("keep_existing") : generateDfd("keep_existing")); }}>Keep existing <small>Make no threat model call; keep the old set marked stale.</small></button>
+          </div>
+          <button className="secondary" onClick={() => setChangeDialog(null)}>Cancel</button>
+        </section>
+      </div>}
     </main>
   );
 }
@@ -554,18 +644,52 @@ export function ThreatSetPanel({
   busy,
   canGenerate,
   onGenerate,
+  dfdChange,
+  onApplyDfdChange,
+  onReview,
+  projectId,
 }: {
   threatSets: ThreatSet[];
   dfd: DFD | null;
   busy: boolean;
   canGenerate: boolean;
   onGenerate: () => void;
+  dfdChange?: DfdChange | null;
+  onApplyDfdChange?: () => Promise<void>;
+  onReview?: (threatSetId: string, request: ThreatReviewRequest) => Promise<void>;
+  projectId?: string;
 }) {
-  const latest = threatSets[0];
+  const [selectedSetId, setSelectedSetId] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [strideFilter, setStrideFilter] = useState("");
+  const [targetFilter, setTargetFilter] = useState("");
+  const [minRisk, setMinRisk] = useState(0);
+  const [maxRisk, setMaxRisk] = useState(25);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [editDraft, setEditDraft] = useState<Threat | null>(null);
+  const latest = threatSets.find((item) => item.threat_set_id === selectedSetId) || threatSets[0];
+  const visible = latest ? filterThreats(latest.threats, { status: statusFilter, stride: strideFilter, target: targetFilter, minRisk, maxRisk }) : [];
+  const counts = latest ? reviewCounts(latest.threats) : null;
+  const exportBase = projectId && latest ? `/api/projects/${projectId}/threats/${latest.threat_set_id}` : "";
   const targetNames = new Map<string, string>();
-  dfd?.nodes.forEach((item) => targetNames.set(item.id, item.name));
-  dfd?.data_flows.forEach((item) => targetNames.set(item.id, item.name));
-  dfd?.trust_boundaries.forEach((item) => targetNames.set(item.id, item.name));
+  if (latest && !latest.stale) {
+    dfd?.nodes.forEach((item) => targetNames.set(item.id, item.name));
+    dfd?.data_flows.forEach((item) => targetNames.set(item.id, item.name));
+    dfd?.trust_boundaries.forEach((item) => targetNames.set(item.id, item.name));
+  }
+  const review = (ids: string[], decision: "accepted" | "rejected") => {
+    if (!latest || !onReview || !ids.length) return;
+    void onReview(latest.threat_set_id, { threat_ids: ids, decision }).then(() => setSelectedIds([])).catch(() => {});
+  };
+  const toggleSelected = (id: string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const saveEdit = () => {
+    if (!latest || !editDraft || !onReview) return;
+    const { threat_id, title, scenario, impact, rationale, mitigations, risk, mapping_decisions, extensions, review_notes } = editDraft;
+    void onReview(latest.threat_set_id, {
+      threat_ids: [threat_id], decision: "edited", notes: review_notes || "",
+      edited_threat: { title, scenario, impact, rationale, mitigations, risk, mapping_decisions, extensions: { risk_assessment: extensions?.risk_assessment || null } },
+    }).then(() => setEditDraft(null)).catch(() => {});
+  };
   return (
     <div className="threat-workspace">
       <div className="generation-row">
@@ -578,11 +702,29 @@ export function ThreatSetPanel({
           {busy ? "Generating…" : latest ? "Generate new threat set" : "Generate threats"}
         </button>
       </div>
-      {!canGenerate && <p className="empty">Approve and save the DFD before generating threats.</p>}
+      {dfdChange?.status === "pending" && <section className="change-banner">
+        <b>DFD change: {dfdChange.strategy.replaceAll("_", " ")}</b>
+        <span>Source DFD version {dfdChange.source_dfd_version}</span>
+        {dfdChange.full_reason && <small>Update affected will regenerate all: {dfdChange.full_reason}.</small>}
+        {dfd?.status === "approved" && onApplyDfdChange ? <button disabled={busy} onClick={() => void onApplyDfdChange()}>Apply DFD change</button> : <small>Approve the changed DFD before applying this choice.</small>}
+      </section>}
+      {!canGenerate && dfdChange?.status !== "pending" && <p className="empty">Approve and save the DFD before generating threats.</p>}
       {!latest ? (
         <p className="empty">No threat sets have been generated for this project.</p>
       ) : (
         <section className="threat-set">
+          <div className="review-toolbar">
+            <label>Threat set
+              <select value={latest.threat_set_id} onChange={(event) => { setSelectedSetId(event.target.value); setSelectedIds([]); setEditDraft(null); }}>
+                {threatSets.map((item) => <option key={item.threat_set_id} value={item.threat_set_id}>{new Date(item.created_at).toLocaleString()} · {item.model} · DFD v{item.dfd_version}</option>)}
+              </select>
+            </label>
+            <label>Status <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setSelectedIds([]); }}><option value="">All</option>{["unreviewed", "accepted", "rejected", "edited"].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+            <label>STRIDE <select value={strideFilter} onChange={(event) => { setStrideFilter(event.target.value); setSelectedIds([]); }}><option value="">All</option>{Array.from(new Set(latest.threats.map((item) => item.stride_category))).map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label>
+            <label>Target <select value={targetFilter} onChange={(event) => { setTargetFilter(event.target.value); setSelectedIds([]); }}><option value="">All</option>{Array.from(new Set(latest.threats.map((item) => item.target_id))).map((item) => <option key={item} value={item}>{targetNames.get(item) || item}</option>)}</select></label>
+            <label>Minimum risk <input type="number" min="0" max="25" value={minRisk} onChange={(event) => { setMinRisk(Number(event.target.value)); setSelectedIds([]); }} /></label>
+            <label>Maximum risk <input type="number" min="0" max="25" value={maxRisk} onChange={(event) => { setMaxRisk(Number(event.target.value)); setSelectedIds([]); }} /></label>
+          </div>
           <div className="threat-set-heading">
             <div>
               <p className="eyebrow">DFD version {latest.dfd_version}</p>
@@ -591,23 +733,40 @@ export function ThreatSetPanel({
             </div>
             {latest.stale && <span className="stale-warning">Stale — DFD changed</span>}
           </div>
+          {counts && <p className="review-counts">Accepted: {counts.accepted} · Edited: {counts.edited} · Rejected: {counts.rejected} · Unreviewed: {counts.unreviewed}</p>}
+          <div className="review-toolbar">
+            <button className="secondary" disabled={busy || !visible.length} onClick={() => setSelectedIds(visible.map((item) => item.threat_id))}>Select visible</button>
+            <button className="secondary" disabled={busy || !selectedIds.length} onClick={() => setSelectedIds([])}>Clear selection</button>
+            <button disabled={busy || !selectedIds.length} onClick={() => review(selectedIds, "accepted")}>Accept selected ({selectedIds.length})</button>
+            <button className="secondary" disabled={busy || !selectedIds.length} onClick={() => review(selectedIds, "rejected")}>Reject selected</button>
+          </div>
+          {exportBase && <div className="export-row">
+            <span>PDF and DOCX include accepted and edited threats ({counts!.accepted + counts!.edited}); rejected and unreviewed threats are excluded.</span>
+            <a href={`${exportBase}/export.pdf`} download>Download PDF</a>
+            <a href={`${exportBase}/export.docx`} download>Download DOCX</a>
+            <a href={`${exportBase}/export.json`} download>Threat JSON</a>
+            <a href={`/api/projects/${projectId}/dfd/export.json`} download>DFD JSON</a>
+          </div>}
           <div className="threat-list">
-            {latest.threats.map((threat) => (
+            {visible.map((threat) => (
               <article className="threat-card" key={threat.threat_id}>
                 <div className="threat-title">
                   <div>
+                    {onReview && <label className="threat-select"><input type="checkbox" checked={selectedIds.includes(threat.threat_id)} onChange={() => toggleSelected(threat.threat_id)} /> Select</label>}
                     <span>{threat.stride_category.replaceAll("_", " ")}</span>
                     <h4>{threat.title}</h4>
                     <small>{targetNames.get(threat.target_id) || threat.target_id} · {threat.target_type.replaceAll("_", " ")}</small>
                   </div>
                   <strong>Risk {threat.risk.score}/25</strong>
                 </div>
+                <p><b>Review:</b> {threat.review_status}{threat.review_notes ? ` · ${threat.review_notes}` : ""}</p>
                 <p>{threat.scenario}</p>
                 <dl>
                   <div><dt>Impact</dt><dd>{threat.impact}</dd></div>
                   <div><dt>Rationale</dt><dd>{threat.rationale}</dd></div>
                   <div><dt>Risk basis</dt><dd>L{threat.risk.likelihood} × I{threat.risk.impact}: {threat.risk.rationale}</dd></div>
                 </dl>
+                {threat.extensions?.risk_assessment && <p>Supplementary risk: {threat.extensions.risk_assessment.method === "cvss" ? `Reviewer supplied CVSS ${threat.extensions.risk_assessment.score}/10` : threat.extensions.risk_assessment.method === "dread" ? `DREAD mean ${threat.extensions.risk_assessment.mean}/10` : `${threat.extensions.risk_assessment.label}: ${threat.extensions.risk_assessment.value}/10`}</p>}
                 <div className="threat-columns">
                   <div>
                     <h5>Mitigations</h5>
@@ -627,13 +786,78 @@ export function ThreatSetPanel({
                     </div>
                   ))}
                 </div>
+                {onReview && <div className="review-actions">
+                  <button disabled={busy} onClick={() => review([threat.threat_id], "accepted")}>Accept</button>
+                  <button className="secondary" disabled={busy} onClick={() => review([threat.threat_id], "rejected")}>Reject</button>
+                  <button className="secondary" disabled={busy} onClick={() => setEditDraft(structuredClone(threat))}>Edit</button>
+                </div>}
+                {editDraft?.threat_id === threat.threat_id && <ThreatEditor original={threat} draft={editDraft} onChange={setEditDraft} onSave={saveEdit} onCancel={() => setEditDraft(null)} busy={busy} />}
               </article>
             ))}
+            {!visible.length && <p className="empty">No threats match these filters.</p>}
           </div>
         </section>
       )}
     </div>
   );
+}
+
+function ThreatEditor({ original, draft, onChange, onSave, onCancel, busy }: {
+  original: Threat;
+  draft: Threat;
+  onChange: (draft: Threat) => void;
+  onSave: () => void;
+  onCancel: () => void;
+  busy: boolean;
+}) {
+  const textField = (key: "title" | "scenario" | "impact" | "rationale" | "review_notes", label: string) => (
+    <label>{label}<textarea value={draft[key] || ""} onChange={(event) => onChange({ ...draft, [key]: event.target.value })} /></label>
+  );
+  const updateRisk = (key: "likelihood" | "impact", value: number) => {
+    const risk = { ...draft.risk, [key]: value };
+    onChange({ ...draft, risk: { ...risk, score: risk.likelihood * risk.impact } });
+  };
+  const updateSupplement = (value: RiskAssessment | undefined) => onChange({
+    ...draft, extensions: { ...draft.extensions, ...(value ? { risk_assessment: value } : { risk_assessment: undefined }) },
+  });
+  const supplement = draft.extensions?.risk_assessment;
+  return <div className="threat-editor">
+    <h5>Edit threat</h5>
+    <div className="editor-grid">
+      {textField("title", "Title")}
+      {textField("scenario", "Scenario")}
+      {textField("impact", "Impact")}
+      {textField("rationale", "Rationale")}
+      <label>Mitigations, one per line<textarea value={draft.mitigations.join("\n")} onChange={(event) => onChange({ ...draft, mitigations: event.target.value.split("\n").map((item) => item.trim()).filter(Boolean) })} /></label>
+      <label>Risk rationale<textarea value={draft.risk.rationale} onChange={(event) => onChange({ ...draft, risk: { ...draft.risk, rationale: event.target.value } })} /></label>
+      <label>Likelihood (1–5)<input type="number" min="1" max="5" value={draft.risk.likelihood} onChange={(event) => updateRisk("likelihood", Number(event.target.value))} /></label>
+      <label>Impact rating (1–5)<input type="number" min="1" max="5" value={draft.risk.impact} onChange={(event) => updateRisk("impact", Number(event.target.value))} /></label>
+      {textField("review_notes", "Reviewer notes")}
+    </div>
+    <h5>Technique mappings</h5>
+    {draft.mapping_decisions.map((decision, index) => {
+      const eligible = eligibleMappingIds(original, decision.framework);
+      const update = (value: typeof decision) => onChange({ ...draft, mapping_decisions: draft.mapping_decisions.map((item, itemIndex) => itemIndex === index ? value : item) });
+      return <div className="mapping-editor" key={decision.framework}>
+        <b>{decision.framework === "mitre_attack" ? "MITRE ATT&CK" : "MITRE ATLAS"}</b>
+        <label>Decision <select value={decision.status} onChange={(event) => update({ ...decision, status: event.target.value as typeof decision.status, technique_ids: event.target.value === "no_defensible_mapping" ? [] : decision.technique_ids })}>
+          <option value="no_defensible_mapping">No defensible mapping</option>
+          <option value="mapped">Mapped</option>
+        </select></label>
+        {decision.status === "mapped" && <div className="mapping-options">{eligible.map((id) => <label key={id}><input type="checkbox" checked={decision.technique_ids.includes(id)} onChange={(event) => update({ ...decision, technique_ids: event.target.checked ? [...decision.technique_ids, id] : decision.technique_ids.filter((item) => item !== id) })} /> {id}</label>)}{!eligible.length && <small>No stored evidence IDs available for this framework.</small>}</div>}
+        <label>Reason <textarea value={decision.reason} onChange={(event) => update({ ...decision, reason: event.target.value })} /></label>
+      </div>;
+    })}
+    <h5>Supplementary risk (optional)</h5>
+    <label>Method <select value={supplement?.method || ""} onChange={(event) => {
+      const method = event.target.value;
+      updateSupplement(method === "cvss" ? { method: "cvss", score: 0 } : method === "dread" ? { method: "dread", factors: { damage: 0, reproducibility: 0, exploitability: 0, affected_users: 0, discoverability: 0 } } : method === "custom" ? { method: "custom", label: "", value: 0 } : undefined);
+    }}><option value="">None</option><option value="cvss">CVSS (manual score)</option><option value="dread">DREAD</option><option value="custom">Custom</option></select></label>
+    {supplement?.method === "cvss" && <label>Reviewer supplied CVSS score (0–10)<input type="number" min="0" max="10" step="0.1" value={supplement.score} onChange={(event) => updateSupplement({ ...supplement, score: Number(event.target.value) })} /></label>}
+    {supplement?.method === "dread" && <div className="editor-grid">{(Object.keys(supplement.factors) as Array<keyof typeof supplement.factors>).map((key) => <label key={key}>{key.replaceAll("_", " ")} (0–10)<input type="number" min="0" max="10" value={supplement.factors[key]} onChange={(event) => updateSupplement({ ...supplement, factors: { ...supplement.factors, [key]: Number(event.target.value) } })} /></label>)}</div>}
+    {supplement?.method === "custom" && <div className="editor-grid"><label>Scale name<input value={supplement.label} onChange={(event) => updateSupplement({ ...supplement, label: event.target.value })} /></label><label>Value (0–10)<input type="number" min="0" max="10" value={supplement.value} onChange={(event) => updateSupplement({ ...supplement, value: Number(event.target.value) })} /></label></div>}
+    <div className="review-actions"><button disabled={busy} onClick={onSave}>Save edited threat</button><button className="secondary" disabled={busy} onClick={onCancel}>Cancel</button></div>
+  </div>;
 }
 
 function DocumentsPanel({

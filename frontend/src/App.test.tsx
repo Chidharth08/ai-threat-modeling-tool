@@ -8,8 +8,8 @@ import { ThreatSet } from "./types";
 test("shows project creation and every supported input type", () => {
   const markup = renderToStaticMarkup(<App />);
   assert.match(markup, /Threat Modeling Workspace/i);
-  assert.match(markup, /Checkpoint D/i);
-  assert.match(markup, /grounded threat set/i);
+  assert.match(markup, /Checkpoint E/i);
+  assert.match(markup, /review, and export grounded threats/i);
   assert.match(markup, /Create project/i);
   assert.match(markup, /PDF, DOCX, Markdown, text, PNG, and JPEG/i);
 });
@@ -56,12 +56,19 @@ test("threat results show risk, mitigation, evidence, and no-mapping decisions",
       busy={false}
       canGenerate={false}
       onGenerate={() => undefined}
+      projectId="project-1"
+      onReview={async () => undefined}
     />,
   );
   assert.match(markup, /Risk 8\/25/i);
   assert.match(markup, /Require strong caller authentication/i);
   assert.match(markup, /CAPEC-100/i);
   assert.match(markup, /No defensible mapping/i);
+  assert.match(markup, /Accept selected/i);
+  assert.match(markup, /Download PDF/i);
+  assert.match(markup, /Download DOCX/i);
+  assert.match(markup, /Threat JSON/i);
+  assert.match(markup, /DFD JSON/i);
 });
 
 test("API helper aborts a request at its deadline with a clear message", async () => {

@@ -34,7 +34,7 @@ These specifications describe a **single-engineer, 2–3 week proof of concept**
 | 1. Project shell and upload | Create/open a project and extract text from PDF, DOCX, Markdown, or text. | `000`, `001`, `008` |
 | 2. DFD workspace | Generate, display, edit, validate, save, and explicitly approve a DFD. | `002`, `003`, DFD schema |
 | 3. Grounded threat generation | Retrieve graph evidence and produce schema-valid STRIDE threats and mappings. | `004`, `005`, `006`, threat schema |
-| 4. Review and export | Accept, reject, or edit threats; filter them; export JSON and Markdown/HTML. | `002`, `004` |
+| 4. Review and export | Accept, reject, or edit threats; filter them; export PDF, DOCX, and JSON. | `002`, `004` |
 | 5. Change handling | Offer regenerate all, update affected, or keep existing after an approved DFD changes. | `002` |
 | 6. Model comparison and evaluation | Run `openai/gpt-5.4` and DeepSeek on the same approved DFD and report simple metrics. | `005`, `007`, `009` |
 

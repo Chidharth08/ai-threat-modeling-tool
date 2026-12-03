@@ -19,9 +19,10 @@ Specifications `000` through `009` are the simplified PoC baseline. The traceabi
 
 ## Current implementation
 
-Checkpoints A, B, and C are complete. Checkpoint D threat generation is
+Checkpoints A, B, C, E, and F are complete. Checkpoint D threat generation is
 implemented and has read-only live mapping/retrieval replay evidence. A full
-published run after the latest mapping changes remains to be demonstrated:
+published run after the latest mapping changes is deferred to the final demo.
+The current workflow includes:
 
 - local project persistence and safe input for PDF, DOCX, Markdown, text, PNG, and JPEG;
 - local Docling conversion for structured PDF/DOCX Markdown, page renders, picture crops, and preview;
@@ -44,9 +45,31 @@ published run after the latest mapping changes remains to be demonstrated:
 - publication-time DFD approval/version revalidation and atomic threat-set
   persistence; and
 - a grounded threat-results view with evidence, mappings, mitigations, risk,
-  provider/model identity, and stale-state display.
+  provider/model identity, and stale-state display;
+- individual and bulk accept/reject review, validated edits, optional manual
+  CVSS/DREAD/custom risk supplements, and persistent review state;
+- filters, historical threat-set selection, PDF and DOCX reviewed reports, and
+  full threat-set and current-DFD JSON downloads;
+- a three-choice prompt for post-approval DFD changes, with persisted
+  regenerate-all, update-affected, and keep-existing behavior.
 
-Human threat review and export begin in Checkpoint E. Runtime graph access is
+PDF and DOCX reports include accepted and edited threats only and show counts
+for rejected and unreviewed threats. Mapping edits can use only stored cited
+evidence IDs or previously validated mapping IDs, and they revalidate those
+IDs against the current Neo4j snapshot. Text edits and review decisions do not
+need Neo4j. Stale threat sets remain reviewable and exportable with a warning.
+
+After a semantic change to an approved DFD with existing threats, the Save or
+Regenerate DFD action asks how to handle those threats. The changed DFD becomes
+a draft and must be approved explicitly. For regenerate-all and
+update-affected, select **Apply DFD change** after approval. Update-affected
+compares the old approved DFD with the new version by element ID and fields,
+retains unchanged reviewed threats, omits removed-element threats, and
+regenerates affected targets. If the change cannot be isolated safely, it
+regenerates all. Keep-existing calls no model and keeps the old set stale.
+Failed application leaves the old set accessible and the choice ready to retry.
+
+Runtime graph access is
 application-read-only: Neo4j Community Edition
 cannot enforce a database reader role, so its configured runtime user still has
 Community Edition's implied administrator permissions.

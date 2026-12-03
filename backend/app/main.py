@@ -1,10 +1,12 @@
 from copy import deepcopy
+import json
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from shutil import rmtree
 from time import sleep
 from typing import Callable
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, Response, UploadFile, status
@@ -34,12 +36,17 @@ from .providers.base import ProviderError, ProviderResult, StructuredProvider
 from .providers.openrouter import OpenRouterProvider
 from .knowledge.retrieval import RetrievalError, SearchSettings
 from .knowledge.runtime_graph import Neo4jRuntimeGraphStore
+from .knowledge.mapping import MappingFramework
+from .knowledge.models import Dataset, RecordType
 from .threats import (
     ThreatGenerationService,
     ThreatOperationalError,
     ThreatPublicationError,
     ThreatValidationError,
 )
+from .review import ReviewGraphUnavailable, ReviewValidationError, apply_review
+from .reports import report_sections, render_docx, render_pdf
+from .change import STRATEGIES, carry_forward, diff_dfd_targets
 
 
 SYSTEM_TYPES = {"web", "mobile", "pc", "embedded", "cloud", "ai"}
@@ -67,6 +74,11 @@ class CloudConsentPayload(BaseModel):
 class DfdSavePayload(BaseModel):
     dfd: dict
     layout: dict
+    change_strategy: Literal["regenerate_all", "update_affected", "keep_existing"] | None = None
+
+
+class DfdGeneratePayload(BaseModel):
+    change_strategy: Literal["regenerate_all", "update_affected", "keep_existing"] | None = None
 
 
 def document_view(document: dict) -> dict:
@@ -312,12 +324,34 @@ def create_app(
             headers={"X-Content-Type-Options": "nosniff"},
         )
 
+    def source_threat_set(project_id: str, dfd: dict) -> dict | None:
+        sets = database.list_threat_sets(project_id)
+        return next((item for item in sets
+                     if item["dfd_id"] == dfd["dfd_id"]
+                     and item["dfd_version"] == dfd["dfd_version"]), None) or (sets[0] if sets else None)
+
+    def required_change(project_id: str, current_dfd: dict, strategy: str | None) -> dict | None:
+        if current_dfd["status"] != "approved":
+            return None
+        source = source_threat_set(project_id, current_dfd)
+        if source is None:
+            return None
+        if strategy is None:
+            raise HTTPException(status_code=409, detail="Choose how to handle existing threats before changing the approved DFD")
+        if strategy not in STRATEGIES:
+            raise HTTPException(status_code=422, detail="Unknown DFD change strategy")
+        prior = database.get_dfd_change(project_id)
+        baseline = prior["source_dfd"] if prior and prior["source_threat_set_id"] == source["threat_set_id"] else current_dfd
+        return {"source_dfd": baseline, "source_threat_set_id": source["threat_set_id"], "strategy": strategy}
+
     @app.post(
         "/api/projects/{project_id}/dfd/generate",
         status_code=status.HTTP_201_CREATED,
     )
-    def generate_dfd(project_id: str) -> dict:
+    def generate_dfd(project_id: str, payload: DfdGeneratePayload | None = None) -> dict:
         project = project_or_404(project_id)
+        current = database.get_dfd(project_id)
+        pending_change = required_change(project_id, current["dfd"], payload.change_strategy if payload else None) if current else None
         documents = project["documents"]
         if not documents:
             raise HTTPException(status_code=409, detail="Upload a design document first")
@@ -356,7 +390,6 @@ def create_app(
         except DFDValidationError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
-        current = database.get_dfd(project_id)
         version = 1
         dfd_id = None
         if current:
@@ -381,7 +414,10 @@ def create_app(
                     dfd_id=dfd_id,
                     version=version,
                 )
-                record = database.save_dfd(project_id, dfd, layout, now_iso())
+                if current and current["dfd"]["status"] == "approved" and semantic_content(dfd) == semantic_content(current["dfd"]):
+                    record = current
+                else:
+                    record = database.save_dfd(project_id, dfd, layout, now_iso(), pending_change=pending_change)
                 return {
                     **record,
                     "provider": active_provider.name,
@@ -427,6 +463,26 @@ def create_app(
             raise HTTPException(status_code=404, detail="DFD not found")
         return record
 
+    @app.get("/api/projects/{project_id}/dfd/change")
+    def get_dfd_change(project_id: str) -> dict | None:
+        project = project_or_404(project_id)
+        pending = database.get_dfd_change(project_id)
+        if pending is None:
+            return None
+        current = database.get_dfd(project_id)
+        source = database.get_threat_set(project_id, pending["source_threat_set_id"])
+        diff = diff_dfd_targets(pending["source_dfd"], current["dfd"],
+                                old_frameworks=source["frameworks"],
+                                new_frameworks=project["frameworks"]) if current and source else None
+        missing_baseline = bool(source and source["dfd_version"] != pending["source_dfd"]["dfd_version"])
+        return {key: pending[key] for key in ("source_threat_set_id", "strategy", "draft_version", "status", "result_threat_set_id")} | {
+            "source_dfd_version": pending["source_dfd"]["dfd_version"],
+            "added": sorted(diff.added) if diff else [],
+            "changed": sorted(diff.changed) if diff else [],
+            "removed": sorted(diff.removed) if diff else [],
+            "full_reason": "Approved source DFD snapshot unavailable" if missing_baseline else diff.full_reason if diff else "Current DFD or source threat set unavailable",
+        }
+
     @app.put("/api/projects/{project_id}/dfd")
     def save_dfd(project_id: str, payload: DfdSavePayload) -> dict:
         project = project_or_404(project_id)
@@ -440,6 +496,7 @@ def create_app(
         candidate.pop("approved_at", None)
 
         semantic_changed = semantic_content(candidate) != semantic_content(current["dfd"])
+        pending_change = required_change(project_id, current["dfd"], payload.change_strategy) if semantic_changed else None
         if current["dfd"]["status"] == "approved" and semantic_changed:
             candidate["status"] = "draft"
             candidate["dfd_version"] = current["dfd"]["dfd_version"] + 1
@@ -455,7 +512,7 @@ def create_app(
             validate_layout(payload.layout, candidate)
         except DFDValidationError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-        return database.save_dfd(project_id, candidate, payload.layout, now_iso())
+        return database.save_dfd(project_id, candidate, payload.layout, now_iso(), pending_change=pending_change)
 
     @app.post("/api/projects/{project_id}/dfd/approve")
     def approve_dfd(project_id: str) -> dict:
@@ -487,11 +544,95 @@ def create_app(
             raise HTTPException(status_code=404, detail="Threat set not found")
         return result
 
-    @app.post(
-        "/api/projects/{project_id}/threats/generate",
-        status_code=status.HTTP_201_CREATED,
-    )
-    def generate_threats(project_id: str) -> dict:
+    @app.post("/api/projects/{project_id}/threats/{threat_set_id}/review")
+    def review_threats(project_id: str, threat_set_id: str, payload: dict) -> dict:
+        project_or_404(project_id)
+        current = database.get_threat_set(project_id, threat_set_id)
+        if current is None:
+            raise HTTPException(status_code=404, detail="Threat set not found")
+        graph_for_review = app.state.graph
+        owns_graph = False
+        try:
+            try:
+                reviewed = apply_review(current, payload, graph_for_review)
+            except ReviewValidationError as error:
+                if str(error) != "Knowledge graph is required for mapping edits":
+                    raise
+                if not active_settings.neo4j_runtime_password:
+                    raise HTTPException(status_code=503, detail="Neo4j knowledge validation is unavailable") from error
+                try:
+                    graph_for_review = Neo4jRuntimeGraphStore.connect(
+                        uri=active_settings.neo4j_uri,
+                        username=active_settings.neo4j_runtime_username,
+                        password=active_settings.neo4j_runtime_password,
+                        database=active_settings.neo4j_database,
+                        fulltext_index=active_settings.neo4j_fulltext_index,
+                        vector_index=active_settings.neo4j_vector_index,
+                    )
+                    owns_graph = True
+                    reviewed = apply_review(current, payload, graph_for_review)
+                except HTTPException:
+                    raise
+                except ReviewValidationError:
+                    raise
+                except Exception as graph_error:
+                    raise HTTPException(status_code=503, detail="Neo4j knowledge validation is unavailable") from graph_error
+            return database.replace_threat_set(reviewed)
+        except ReviewValidationError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        except ReviewGraphUnavailable as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        finally:
+            if owns_graph:
+                graph_for_review.close()
+
+    def export_set(project_id: str, threat_set_id: str) -> tuple[dict, dict]:
+        project = project_or_404(project_id)
+        result = database.get_threat_set(project_id, threat_set_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Threat set not found")
+        return project, result
+
+    def download(data: bytes, media_type: str, filename: str) -> Response:
+        return Response(
+            content=data, media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @app.get("/api/projects/{project_id}/threats/{threat_set_id}/export.docx")
+    def export_threat_docx(project_id: str, threat_set_id: str) -> Response:
+        project, threat_set = export_set(project_id, threat_set_id)
+        current = database.get_dfd(project_id)
+        sections = report_sections(project, threat_set, current["dfd"] if current else None)
+        return download(
+            render_docx(sections),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            f"threat-report-{threat_set_id}.docx",
+        )
+
+    @app.get("/api/projects/{project_id}/threats/{threat_set_id}/export.pdf")
+    def export_threat_pdf(project_id: str, threat_set_id: str) -> Response:
+        project, threat_set = export_set(project_id, threat_set_id)
+        current = database.get_dfd(project_id)
+        sections = report_sections(project, threat_set, current["dfd"] if current else None)
+        return download(render_pdf(sections), "application/pdf", f"threat-report-{threat_set_id}.pdf")
+
+    @app.get("/api/projects/{project_id}/threats/{threat_set_id}/export.json")
+    def export_threat_json(project_id: str, threat_set_id: str) -> Response:
+        _, threat_set = export_set(project_id, threat_set_id)
+        return download(json.dumps(threat_set, ensure_ascii=False, indent=2).encode("utf-8"), "application/json", f"threat-set-{threat_set_id}.json")
+
+    @app.get("/api/projects/{project_id}/dfd/export.json")
+    def export_dfd_json(project_id: str) -> Response:
+        project_or_404(project_id)
+        current = database.get_dfd(project_id)
+        if current is None:
+            raise HTTPException(status_code=404, detail="DFD not found")
+        return download(json.dumps(current["dfd"], ensure_ascii=False, indent=2).encode("utf-8"), "application/json", f"dfd-{current['dfd']['dfd_id']}.json")
+
+    def _run_threat_generation(project_id: str, *, target_ids: set[str] | None = None,
+                               source_set: dict | None = None, diff=None,
+                               expected_change: dict | None = None) -> dict:
         project = project_or_404(project_id)
         current = database.get_dfd(project_id)
         if current is None or current["dfd"]["status"] != "approved":
@@ -528,9 +669,10 @@ def create_app(
                 embedding_dimensions=active_settings.openrouter_embedding_dimensions,
             )
 
-        primary = app.state.provider or configured_provider(active_settings.openrouter_model)
+        needs_model = target_ids is None or bool(target_ids)
+        primary = (app.state.provider or configured_provider(active_settings.openrouter_model)) if needs_model else None
         fallback = app.state.fallback_provider
-        if fallback is None and app.state.provider is None:
+        if needs_model and fallback is None and app.state.provider is None:
             fallback = configured_provider(active_settings.openrouter_fallback_model)
 
         runtime_graph = app.state.graph
@@ -584,9 +726,37 @@ def create_app(
                 retry_delay_seconds=active_settings.provider_retry_delay_seconds,
                 run_recorder=record_run,
             )
-            result = service.generate(project, current["dfd"])
+            result = service.generate(project, current["dfd"], target_ids=target_ids) if needs_model else None
+            if source_set is not None:
+                retained = [item for item in source_set["threats"] if item["target_id"] in diff.unchanged]
+                invalid_retained = False
+                for threat in retained:
+                    for decision in threat["mapping_decisions"]:
+                        framework = MappingFramework(decision["framework"])
+                        dataset = Dataset.ATTACK if framework is MappingFramework.MITRE_ATTACK else Dataset.ATLAS
+                        for identifier in decision["technique_ids"]:
+                            try:
+                                resolved = runtime_graph.resolve_mapping_target(framework, identifier)
+                            except Exception as error:
+                                raise HTTPException(status_code=503, detail="Neo4j mapping validation is unavailable") from error
+                            if resolved is None or resolved.dataset is not dataset or resolved.record_type is not RecordType.TECHNIQUE or not resolved.active or resolved.revoked:
+                                invalid_retained = True
+                if invalid_retained or (result is not None and result["model"] != source_set["model"]):
+                    chosen = next((item for item in (primary, fallback) if item is not None and item.model == result["model"]), None) if result else None
+                    service.primary_provider = chosen or primary or app.state.provider or configured_provider(active_settings.openrouter_model)
+                    service.fallback_provider = None
+                    result = service.generate(project, current["dfd"])
+                else:
+                    try:
+                        result = carry_forward(source_set, current["dfd"], diff, result)
+                    except ValueError:
+                        service.primary_provider = primary or app.state.provider or configured_provider(active_settings.openrouter_model)
+                        service.fallback_provider = None
+                        result = service.generate(project, current["dfd"])
+            assert result is not None
             return database.save_threat_set(
-                result, expected_approved_at=current["dfd"]["approved_at"]
+                result, expected_approved_at=current["dfd"]["approved_at"],
+                expected_change=expected_change,
             )
         except ThreatPublicationError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
@@ -601,6 +771,37 @@ def create_app(
         finally:
             if owns_graph and runtime_graph is not None:
                 runtime_graph.close()
+
+    @app.post("/api/projects/{project_id}/threats/generate", status_code=status.HTTP_201_CREATED)
+    def generate_threats(project_id: str) -> dict:
+        pending = database.get_dfd_change(project_id)
+        if pending and pending["status"] == "pending":
+            raise HTTPException(status_code=409, detail="Apply the pending DFD change choice first")
+        return _run_threat_generation(project_id)
+
+    @app.post("/api/projects/{project_id}/threats/apply-dfd-change", status_code=status.HTTP_201_CREATED)
+    def apply_dfd_change(project_id: str) -> dict:
+        project = project_or_404(project_id)
+        pending = database.get_dfd_change(project_id)
+        current = database.get_dfd(project_id)
+        if pending is None or pending["status"] != "pending":
+            raise HTTPException(status_code=409, detail="No pending DFD change to apply")
+        if current is None or current["dfd"]["status"] != "approved" or current["dfd"]["dfd_version"] != pending["draft_version"]:
+            raise HTTPException(status_code=409, detail="Approve the changed DFD before applying its threat choice")
+        if pending["strategy"] == "keep_existing":
+            database.complete_dfd_change(project_id)
+            return {"strategy": "keep_existing", "threat_set_id": pending["source_threat_set_id"]}
+        source = database.get_threat_set(project_id, pending["source_threat_set_id"])
+        if source is None:
+            raise HTTPException(status_code=409, detail="Source threat set is unavailable for this DFD change")
+        missing_baseline = source["dfd_id"] != pending["source_dfd"]["dfd_id"] or source["dfd_version"] != pending["source_dfd"]["dfd_version"]
+        diff = diff_dfd_targets(pending["source_dfd"], current["dfd"],
+                                old_frameworks=source["frameworks"], new_frameworks=project["frameworks"])
+        if pending["strategy"] == "regenerate_all" or diff.full_reason or missing_baseline:
+            result = _run_threat_generation(project_id, expected_change=pending)
+        else:
+            result = _run_threat_generation(project_id, target_ids=diff.affected, source_set=source, diff=diff, expected_change=pending)
+        return result
 
     frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if frontend_dist.is_dir():

@@ -1,0 +1,31 @@
+{
+  "schema_version": "0.2.0",
+  "project_id": "sample-project",
+  "dfd_id": "sample-dfd",
+  "dfd_version": 1,
+  "status": "approved",
+  "title": "Service",
+  "system_types": [
+    "web"
+  ],
+  "source_documents": [],
+  "nodes": [
+    {
+      "id": "p1",
+      "kind": "process",
+      "name": "Public API",
+      "description": "Accepts calls",
+      "is_ai_component": false,
+      "provenance": {
+        "origin": "user_added",
+        "rationale": "",
+        "evidence": [],
+        "confidence": "not_applicable"
+      }
+    }
+  ],
+  "data_flows": [],
+  "trust_boundaries": [],
+  "assumptions": [],
+  "approved_at": "2026-11-30T10:00:00+00:00"
+}

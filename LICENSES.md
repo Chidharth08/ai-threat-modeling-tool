@@ -1,7 +1,7 @@
 # Dependency and data-source license register
 
 Status: maintained for the proof of concept  
-Last reviewed: 2026-11-18
+Last reviewed: 2026-12-03
 
 This register covers direct application dependencies and imported security
 knowledge sources. Exact versions are pinned in `backend/requirements*.txt`
@@ -33,6 +33,7 @@ committed to this repository.
 | python-dotenv | BSD-3-Clause |
 | Uvicorn | BSD-3-Clause |
 | python-docx | MIT |
+| ReportLab | BSD-style license |
 | pypdf | BSD-3-Clause |
 | pytest | MIT |
 
