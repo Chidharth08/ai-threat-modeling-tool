@@ -2,15 +2,66 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import App, { api, DFD_GENERATION_TIMEOUT_MS } from "./App";
+import App, { api, DFD_GENERATION_TIMEOUT_MS, ThreatSetPanel } from "./App";
+import { ThreatSet } from "./types";
 
 test("shows project creation and every supported input type", () => {
   const markup = renderToStaticMarkup(<App />);
   assert.match(markup, /Threat Modeling Workspace/i);
-  assert.match(markup, /Checkpoint B/i);
-  assert.match(markup, /approved, editable data-flow diagram/i);
+  assert.match(markup, /Checkpoint D/i);
+  assert.match(markup, /grounded threat set/i);
   assert.match(markup, /Create project/i);
   assert.match(markup, /PDF, DOCX, Markdown, text, PNG, and JPEG/i);
+});
+
+test("threat results show risk, mitigation, evidence, and no-mapping decisions", () => {
+  const threatSet: ThreatSet = {
+    schema_version: "0.2.0",
+    threat_set_id: "set-1",
+    project_id: "project-1",
+    dfd_id: "dfd-1",
+    dfd_version: 1,
+    provider: "openrouter",
+    model: "openai/gpt-5.4-mini",
+    created_at: "2026-11-30T10:00:00Z",
+    frameworks: ["stride", "mitre_attack"],
+    stale: false,
+    threats: [{
+      threat_id: "threat-1",
+      target_type: "process",
+      target_id: "process-1",
+      is_ai_target: false,
+      origin: "generated",
+      stride_category: "spoofing",
+      title: "Spoofed caller",
+      scenario: "An attacker impersonates a caller.",
+      impact: "Unauthorized access.",
+      rationale: "The process accepts external calls.",
+      mitigations: ["Require strong caller authentication."],
+      risk: { likelihood: 2, impact: 4, score: 8, rationale: "Material exposure." },
+      knowledge_evidence: [{ dataset: "capec", external_id: "CAPEC-100", name: "Example pattern" }],
+      mapping_decisions: [{
+        framework: "mitre_attack",
+        status: "no_defensible_mapping",
+        technique_ids: [],
+        reason: "No supplied technique is defensible.",
+      }],
+      review_status: "unreviewed",
+    }],
+  };
+  const markup = renderToStaticMarkup(
+    <ThreatSetPanel
+      threatSets={[threatSet]}
+      dfd={null}
+      busy={false}
+      canGenerate={false}
+      onGenerate={() => undefined}
+    />,
+  );
+  assert.match(markup, /Risk 8\/25/i);
+  assert.match(markup, /Require strong caller authentication/i);
+  assert.match(markup, /CAPEC-100/i);
+  assert.match(markup, /No defensible mapping/i);
 });
 
 test("API helper aborts a request at its deadline with a clear message", async () => {

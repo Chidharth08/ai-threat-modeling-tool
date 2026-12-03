@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .config import Settings
-from .db import Database
+from .db import Database, DfdPublicationConflict
 from .dfd import (
     DFDValidationError,
     assemble_dfd,
@@ -30,8 +30,16 @@ from .documents import (
     extract_document,
     identify_document,
 )
-from .providers.base import ProviderError, StructuredProvider
+from .providers.base import ProviderError, ProviderResult, StructuredProvider
 from .providers.openrouter import OpenRouterProvider
+from .knowledge.retrieval import RetrievalError, SearchSettings
+from .knowledge.runtime_graph import Neo4jRuntimeGraphStore
+from .threats import (
+    ThreatGenerationService,
+    ThreatOperationalError,
+    ThreatPublicationError,
+    ThreatValidationError,
+)
 
 
 SYSTEM_TYPES = {"web", "mobile", "pc", "embedded", "cloud", "ai"}
@@ -91,6 +99,8 @@ def create_app(
     settings: Settings | None = None,
     *,
     provider: StructuredProvider | None = None,
+    fallback_provider: StructuredProvider | None = None,
+    graph=None,
     document_extractor: Callable[..., DocumentExtraction] | None = None,
 ) -> FastAPI:
     active_settings = settings or Settings()
@@ -102,6 +112,8 @@ def create_app(
     app.state.settings = active_settings
     app.state.database = database
     app.state.provider = provider
+    app.state.fallback_provider = fallback_provider
+    app.state.graph = graph
     active_document_extractor = document_extractor or extract_document
 
     def project_or_404(project_id: str) -> dict:
@@ -356,7 +368,12 @@ def create_app(
         last_validation_error: DFDValidationError | None = None
         for attempt in range(2):
             try:
-                output = active_provider.generate_structured(request)
+                provider_result = active_provider.generate_structured(request)
+                output = (
+                    provider_result.output_or_raise()
+                    if isinstance(provider_result, ProviderResult)
+                    else provider_result
+                )
                 dfd, layout = assemble_dfd(
                     output,
                     project,
@@ -457,19 +474,133 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(error)) from error
         return database.save_dfd(project_id, approved, current["layout"], now_iso())
 
-    @app.post("/api/projects/{project_id}/threats/generate")
-    def threat_generation_gate(project_id: str) -> None:
+    @app.get("/api/projects/{project_id}/threats")
+    def list_threat_sets(project_id: str) -> list[dict]:
         project_or_404(project_id)
+        return database.list_threat_sets(project_id)
+
+    @app.get("/api/projects/{project_id}/threats/{threat_set_id}")
+    def get_threat_set(project_id: str, threat_set_id: str) -> dict:
+        project_or_404(project_id)
+        result = database.get_threat_set(project_id, threat_set_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Threat set not found")
+        return result
+
+    @app.post(
+        "/api/projects/{project_id}/threats/generate",
+        status_code=status.HTTP_201_CREATED,
+    )
+    def generate_threats(project_id: str) -> dict:
+        project = project_or_404(project_id)
         current = database.get_dfd(project_id)
         if current is None or current["dfd"]["status"] != "approved":
             raise HTTPException(
                 status_code=409,
                 detail="Threat generation requires an approved DFD",
             )
-        raise HTTPException(
-            status_code=501,
-            detail="Threat generation begins in Checkpoint D",
-        )
+        if not project.get("openrouter_consent_at"):
+            raise HTTPException(
+                status_code=409,
+                detail="Acknowledge OpenRouter cloud processing before generation",
+            )
+        if not {"stride", "mitre_attack"}.issubset(project["frameworks"]):
+            raise HTTPException(
+                status_code=409,
+                detail="STRIDE and MITRE ATT&CK settings are required",
+            )
+
+        def configured_provider(model: str) -> OpenRouterProvider:
+            if not active_settings.openrouter_api_key:
+                raise HTTPException(
+                    status_code=503,
+                    detail="OPENROUTER_API_KEY is not configured",
+                )
+            return OpenRouterProvider(
+                api_key=active_settings.openrouter_api_key,
+                model=model,
+                timeout_ms=active_settings.openrouter_timeout_ms,
+                max_output_tokens=active_settings.openrouter_max_output_tokens,
+                max_cost_usd=active_settings.openrouter_max_cost_usd,
+                prompt_cost_per_token=active_settings.openrouter_prompt_cost_per_token,
+                completion_cost_per_token=active_settings.openrouter_completion_cost_per_token,
+                embedding_model=active_settings.openrouter_embedding_model,
+                embedding_dimensions=active_settings.openrouter_embedding_dimensions,
+            )
+
+        primary = app.state.provider or configured_provider(active_settings.openrouter_model)
+        fallback = app.state.fallback_provider
+        if fallback is None and app.state.provider is None:
+            fallback = configured_provider(active_settings.openrouter_fallback_model)
+
+        runtime_graph = app.state.graph
+        owns_graph = runtime_graph is None
+        if runtime_graph is None:
+            if not active_settings.neo4j_runtime_password:
+                raise HTTPException(
+                    status_code=503,
+                    detail="NEO4J_RUNTIME_PASSWORD is not configured",
+                )
+            try:
+                runtime_graph = Neo4jRuntimeGraphStore.connect(
+                    uri=active_settings.neo4j_uri,
+                    username=active_settings.neo4j_runtime_username,
+                    password=active_settings.neo4j_runtime_password,
+                    database=active_settings.neo4j_database,
+                    fulltext_index=active_settings.neo4j_fulltext_index,
+                    vector_index=active_settings.neo4j_vector_index,
+                )
+            except Exception as error:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Neo4j knowledge retrieval is unavailable",
+                ) from error
+
+        def record_run(**values) -> None:
+            database.record_model_run(
+                run_id=str(uuid4()),
+                project_id=project_id,
+                created_at=values.pop("started_at"),
+                **values,
+            )
+
+        try:
+            service = ThreatGenerationService(
+                primary_provider=primary,
+                fallback_provider=fallback,
+                graph=runtime_graph,
+                reload_dfd=lambda: database.get_dfd(project_id),
+                search_settings=SearchSettings(
+                    lexical_limit=active_settings.knowledge_lexical_limit,
+                    vector_limit=active_settings.knowledge_vector_limit,
+                    seed_limit=active_settings.knowledge_seed_limit,
+                    evidence_limit=active_settings.knowledge_evidence_limit,
+                    edge_limit=active_settings.knowledge_edge_limit,
+                    rrf_constant=active_settings.knowledge_rrf_constant,
+                    relationship_allowlist=frozenset(
+                        active_settings.knowledge_relationship_allowlist
+                    ),
+                ),
+                retry_delay_seconds=active_settings.provider_retry_delay_seconds,
+                run_recorder=record_run,
+            )
+            result = service.generate(project, current["dfd"])
+            return database.save_threat_set(
+                result, expected_approved_at=current["dfd"]["approved_at"]
+            )
+        except ThreatPublicationError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except ThreatValidationError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        except RetrievalError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        except ThreatOperationalError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        except DfdPublicationConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        finally:
+            if owns_graph and runtime_graph is not None:
+                runtime_graph.close()
 
     frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if frontend_dist.is_dir():

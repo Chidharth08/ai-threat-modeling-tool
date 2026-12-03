@@ -3,6 +3,19 @@ from pathlib import Path
 from app.config import Settings, load_environment
 
 
+def test_default_primary_model_and_cost_guard_match_frontier_pricing(monkeypatch) -> None:
+    for name in (
+        "OPENROUTER_MODEL", "OPENROUTER_MAX_COST_USD",
+        "OPENROUTER_PROMPT_COST_PER_TOKEN", "OPENROUTER_COMPLETION_COST_PER_TOKEN",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings()
+    assert settings.openrouter_model == "openai/gpt-5.4"
+    assert settings.openrouter_max_cost_usd == 0.30
+    assert settings.openrouter_prompt_cost_per_token == 2.5e-6
+    assert settings.openrouter_completion_cost_per_token == 15e-6
+
+
 def test_load_environment_reads_dotenv_without_overriding_process_values(
     tmp_path: Path, monkeypatch
 ) -> None:

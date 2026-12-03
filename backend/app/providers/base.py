@@ -16,6 +16,7 @@ class StructuredRequest:
     prompt: str
     response_schema: dict
     images: list[ProviderImage] = field(default_factory=list)
+    strict_schema_response: bool = False
 
 
 EmbeddingTask = Literal["search_document", "search_query"]
@@ -50,11 +51,33 @@ class ProviderError(RuntimeError):
         self.retryable = retryable
 
 
+@dataclass(frozen=True)
+class ProviderResult:
+    success: bool
+    parsed_output: dict | None
+    provider: str
+    model: str
+    latency_ms: float
+    usage: dict[str, int] = field(default_factory=dict)
+    error_code: str | None = None
+    error_message: str | None = None
+    retryable: bool = False
+
+    def output_or_raise(self) -> dict:
+        if self.success and self.parsed_output is not None:
+            return self.parsed_output
+        raise ProviderError(
+            self.error_message or "Provider generation failed",
+            code=self.error_code or "provider_error",
+            retryable=self.retryable,
+        )
+
+
 class StructuredProvider(Protocol):
     name: str
     model: str
 
-    def generate_structured(self, request: StructuredRequest) -> dict:
+    def generate_structured(self, request: StructuredRequest) -> ProviderResult:
         ...
 
     def embed(self, texts: list[str], task_type: EmbeddingTask) -> EmbeddingResult:

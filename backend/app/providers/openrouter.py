@@ -2,17 +2,45 @@ import base64
 import json
 from math import ceil
 import re
+from time import perf_counter
 from typing import Any
 
 import httpx
 
-from .base import EmbeddingResult, EmbeddingTask, ProviderError, StructuredRequest
+from .base import (
+    EmbeddingResult,
+    EmbeddingTask,
+    ProviderError,
+    ProviderResult,
+    StructuredRequest,
+)
 
 
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_EMBEDDINGS_URL = "https://openrouter.ai/api/v1/embeddings"
 PINNED_EMBEDDING_MODEL = "openai/text-embedding-3-small"
 PINNED_EMBEDDING_DIMENSIONS = 1536
+STRICT_SCHEMA_UNSUPPORTED_KEYWORDS = {
+    "contains",
+    "default",
+    "format",
+    "maxContains",
+    "minContains",
+    "uniqueItems",
+}
+
+
+def portable_strict_schema(value: Any) -> Any:
+    """Keep structural constraints supported across strict OpenRouter endpoints."""
+    if isinstance(value, dict):
+        return {
+            key: portable_strict_schema(item)
+            for key, item in value.items()
+            if key not in STRICT_SCHEMA_UNSUPPORTED_KEYWORDS
+        }
+    if isinstance(value, list):
+        return [portable_strict_schema(item) for item in value]
+    return value
 
 
 class OpenRouterProvider:
@@ -72,6 +100,21 @@ class OpenRouterProvider:
                         safe_message,
                     )
                     parts.append(safe_message[:300])
+                metadata = error.get("metadata")
+                if isinstance(metadata, dict):
+                    provider_name = metadata.get("provider_name")
+                    if provider_name:
+                        parts.append(f"provider={str(provider_name)[:80]}")
+                    raw = metadata.get("raw")
+                    if raw:
+                        safe_raw = " ".join(str(raw).split())
+                        safe_raw = safe_raw.replace(self._api_key, "[redacted]")
+                        safe_raw = re.sub(
+                            r"\bsk-[A-Za-z0-9_-]+",
+                            "[redacted]",
+                            safe_raw,
+                        )
+                        parts.append(safe_raw[:500])
         except (AttributeError, TypeError, ValueError):
             pass
 
@@ -123,7 +166,9 @@ class OpenRouterProvider:
             retryable=True,
         )
 
-    def generate_structured(self, request: StructuredRequest) -> dict:
+    def _generate_structured_output(
+        self, request: StructuredRequest
+    ) -> tuple[dict, dict[str, int]]:
         if self._estimated_max_cost(request) > self._max_cost_usd:
             raise ProviderError(
                 "Estimated OpenRouter request cost exceeds the configured operation limit",
@@ -145,6 +190,20 @@ class OpenRouterProvider:
                 {"role": "user", "content": self._content(request, prompt)}
             ]
             payload["response_format"] = {"type": "json_object"}
+        elif request.strict_schema_response:
+            payload["messages"] = [
+                {"role": "user", "content": request.prompt}
+            ]
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": request.task,
+                    "strict": True,
+                    "schema": portable_strict_schema(request.response_schema),
+                },
+            }
+            payload["provider"] = {"require_parameters": True}
+            payload["plugins"] = [{"id": "response-healing"}]
         else:
             payload["messages"] = [
                 {"role": "user", "content": self._content(request, request.prompt)}
@@ -221,7 +280,7 @@ class OpenRouterProvider:
 
         try:
             response_payload = response.json()
-            if request.images:
+            if request.images or request.strict_schema_response:
                 try:
                     text = response_payload["choices"][0]["message"]["content"]
                 except (KeyError, IndexError, TypeError) as error:
@@ -256,7 +315,36 @@ class OpenRouterProvider:
                 code="invalid_json",
                 retryable=True,
             )
-        return parsed
+        usage = {
+            key: value
+            for key, value in response_payload.get("usage", {}).items()
+            if isinstance(value, int)
+        }
+        return parsed, usage
+
+    def generate_structured(self, request: StructuredRequest) -> ProviderResult:
+        started = perf_counter()
+        try:
+            parsed, usage = self._generate_structured_output(request)
+            return ProviderResult(
+                success=True,
+                parsed_output=parsed,
+                provider=self.name,
+                model=self.model,
+                latency_ms=(perf_counter() - started) * 1000,
+                usage=usage,
+            )
+        except ProviderError as error:
+            return ProviderResult(
+                success=False,
+                parsed_output=None,
+                provider=self.name,
+                model=self.model,
+                latency_ms=(perf_counter() - started) * 1000,
+                error_code=error.code,
+                error_message=str(error),
+                retryable=error.retryable,
+            )
 
     def embed(self, texts: list[str], task_type: EmbeddingTask) -> EmbeddingResult:
         if not texts or any(not isinstance(text, str) or not text.strip() for text in texts):

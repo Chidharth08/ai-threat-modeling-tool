@@ -2,7 +2,7 @@ import json
 
 import httpx
 
-from app.providers.base import ProviderError, ProviderImage, StructuredRequest
+from app.providers.base import ProviderImage, StructuredRequest
 from app.providers.openrouter import OpenRouterProvider
 
 
@@ -62,14 +62,21 @@ def test_openrouter_adapter_uses_json_schema_and_inline_image() -> None:
     client = FakeClient(
         FakeResponse(
             200,
-            {"choices": [{"message": {"content": json.dumps({"title": "DFD", "nodes": []})}}]},
+            {
+                "choices": [{"message": {"content": json.dumps({"title": "DFD", "nodes": []})}}],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 5},
+            },
         )
     )
     request = request_with_image()
 
     result = provider_with(client).generate_structured(request)
 
-    assert result == {"title": "DFD", "nodes": []}
+    assert result.success is True
+    assert result.parsed_output == {"title": "DFD", "nodes": []}
+    assert result.provider == "openrouter"
+    assert result.model == "openai/gpt-5.4-mini"
+    assert result.usage == {"prompt_tokens": 12, "completion_tokens": 5}
     call = client.call
     assert call["url"] == "https://openrouter.ai/api/v1/chat/completions"
     assert call["headers"]["Authorization"] == "Bearer test-key"
@@ -90,12 +97,10 @@ def test_openrouter_adapter_uses_json_schema_and_inline_image() -> None:
 def test_openrouter_adapter_classifies_503_as_retryable_unavailability() -> None:
     client = FakeClient(FakeResponse(503, {"error": {"message": "upstream unavailable"}}))
 
-    try:
-        provider_with(client).generate_structured(request_with_image())
-        raise AssertionError("Expected ProviderError")
-    except ProviderError as error:
-        assert error.code == "provider_unavailable"
-        assert error.retryable is True
+    result = provider_with(client).generate_structured(request_with_image())
+    assert result.success is False
+    assert result.error_code == "provider_unavailable"
+    assert result.retryable is True
 
 
 def test_openrouter_adapter_reports_sanitized_upstream_error() -> None:
@@ -112,39 +117,59 @@ def test_openrouter_adapter_reports_sanitized_upstream_error() -> None:
         )
     )
 
-    try:
-        provider_with(client).generate_structured(request_with_image())
-        raise AssertionError("Expected ProviderError")
-    except ProviderError as error:
-        message = str(error)
-        assert error.code == "provider_request_failed"
-        assert error.retryable is False
-        assert "unsupported_parameter" in message
-        assert "temperature is unsupported" in message
-        assert "request-123" in message
-        assert "sk-test-key" not in message
+    result = provider_with(client).generate_structured(request_with_image())
+    message = result.error_message or ""
+    assert result.success is False
+    assert result.error_code == "provider_request_failed"
+    assert result.retryable is False
+    assert "unsupported_parameter" in message
+    assert "temperature is unsupported" in message
+    assert "request-123" in message
+    assert "sk-test-key" not in message
+
+
+def test_openrouter_adapter_reports_nested_provider_schema_error() -> None:
+    client = FakeClient(
+        FakeResponse(
+            400,
+            {
+                "error": {
+                    "code": 400,
+                    "message": "Provider returned error",
+                    "metadata": {
+                        "provider_name": "OpenAI",
+                        "raw": "Invalid schema: 'const' is not permitted for sk-test-key",
+                    },
+                }
+            },
+        )
+    )
+
+    result = provider_with(client).generate_structured(request_with_image())
+
+    message = result.error_message or ""
+    assert "provider=OpenAI" in message
+    assert "Invalid schema" in message
+    assert "'const' is not permitted" in message
+    assert "sk-test-key" not in message
 
 
 def test_openrouter_adapter_reports_safe_network_exception() -> None:
-    try:
-        provider_with(FailingClient()).generate_structured(request_with_image())
-        raise AssertionError("Expected ProviderError")
-    except ProviderError as error:
-        assert error.code == "provider_request_failed"
-        assert error.retryable is True
-        assert "ConnectError" in str(error)
-        assert "connection blocked" in str(error)
+    result = provider_with(FailingClient()).generate_structured(request_with_image())
+    assert result.success is False
+    assert result.error_code == "provider_request_failed"
+    assert result.retryable is True
+    assert "ConnectError" in (result.error_message or "")
+    assert "connection blocked" in (result.error_message or "")
 
 
 def test_openrouter_adapter_reports_status_for_empty_500_response() -> None:
     client = FakeClient(FakeResponse(500, {}))
 
-    try:
-        provider_with(client).generate_structured(request_with_image())
-        raise AssertionError("Expected ProviderError")
-    except ProviderError as error:
-        assert error.retryable is True
-        assert "HTTP 500" in str(error)
+    result = provider_with(client).generate_structured(request_with_image())
+    assert result.success is False
+    assert result.retryable is True
+    assert "HTTP 500" in (result.error_message or "")
 
 
 def test_openrouter_adapter_uses_plain_content_for_text_only_request() -> None:
@@ -181,13 +206,58 @@ def test_openrouter_adapter_uses_plain_content_for_text_only_request() -> None:
     assert client.call["json"]["messages"][0]["content"] == "Extract a DFD"
 
 
+def test_openrouter_adapter_can_require_strict_schema_without_tool_call() -> None:
+    client = FakeClient(
+        FakeResponse(
+            200,
+            {"choices": [{"message": {"content": json.dumps({"mappings": []})}}]},
+        )
+    )
+    request = StructuredRequest(
+        task="technique_map",
+        prompt="Map candidates",
+        response_schema={
+            "type": "object",
+            "properties": {
+                "mappings": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"type": "string", "enum": ["candidate-1"]},
+                }
+            },
+            "required": ["mappings"],
+        },
+        strict_schema_response=True,
+    )
+
+    result = provider_with(client).generate_structured(request)
+
+    assert result.parsed_output == {"mappings": []}
+    assert client.call["json"]["response_format"]["type"] == "json_schema"
+    assert client.call["json"]["response_format"]["json_schema"]["strict"] is True
+    assert client.call["json"]["response_format"]["json_schema"]["schema"] == {
+        "type": "object",
+        "properties": {
+            "mappings": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "string", "enum": ["candidate-1"]},
+            }
+        },
+        "required": ["mappings"],
+    }
+    assert client.call["json"]["provider"] == {"require_parameters": True}
+    assert client.call["json"]["plugins"] == [{"id": "response-healing"}]
+    assert "tools" not in client.call["json"]
+    prompt = client.call["json"]["messages"][0]["content"]
+    assert prompt == "Map candidates"
+
+
 def test_openrouter_adapter_refuses_estimated_cost_above_limit() -> None:
     client = FakeClient(FakeResponse(200, {}))
 
-    try:
-        provider_with(client, max_cost_usd=0.000001).generate_structured(request_with_image())
-        raise AssertionError("Expected ProviderError")
-    except ProviderError as error:
-        assert error.code == "spend_limit"
-        assert error.retryable is False
-        assert client.call is None
+    result = provider_with(client, max_cost_usd=0.000001).generate_structured(request_with_image())
+    assert result.success is False
+    assert result.error_code == "spend_limit"
+    assert result.retryable is False
+    assert client.call is None

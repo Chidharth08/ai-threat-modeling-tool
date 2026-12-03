@@ -23,7 +23,7 @@ For each fixture:
 
 1. Use the same approved DFD for both providers.
 2. Use the same GraphRAG evidence, frameworks, and prompt version.
-3. Generate one successful raw threat set from `openai/gpt-5.4-mini` and one from DeepSeek.
+3. Generate one successful raw threat set from `openai/gpt-5.4` and one from DeepSeek.
 4. Match generated threats to golden threats by target, attack scenario, and security outcome—not title wording alone.
 5. Record ambiguous matches for human review.
 6. Produce per-fixture and overall results.
@@ -39,7 +39,7 @@ One run per model/fixture is the required PoC baseline. If time and quota permit
 - Technique mapping accuracy = correct mapping decisions / reviewed mapping decisions, including correct `no_defensible_mapping` decisions.
 - Operational notes: failures, retries, fallback use, latency, and available token/cost totals.
 
-Report raw model results separately from results after human editing. Do not count a fallback run as the missing side of an `openai/gpt-5.4-mini`-vs-DeepSeek comparison.
+Report raw model results separately from results after human editing. Do not count a fallback run as the missing side of an `openai/gpt-5.4`-vs-DeepSeek comparison.
 
 ## Matching rules
 
@@ -64,6 +64,6 @@ Three-plus repetitions per cell, confidence intervals, statistical significance 
 ## Acceptance checks
 
 - All three fixture types produce a metric report.
-- `openai/gpt-5.4-mini` and DeepSeek use the same approved DFD and evidence per comparison.
+- `openai/gpt-5.4` and DeepSeek use the same approved DFD and evidence per comparison.
 - Hand-calculated sample metrics match the harness.
 - Any invalid technique ID causes the zero-invalid-ID gate to fail.

@@ -4,6 +4,10 @@ from pathlib import Path
 from typing import Any
 
 
+class DfdPublicationConflict(RuntimeError):
+    pass
+
+
 class Database:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -72,8 +76,48 @@ class Database:
                     updated_at TEXT NOT NULL,
                     approved_at TEXT
                 );
+
+                CREATE TABLE IF NOT EXISTS threat_sets (
+                    threat_set_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                    dfd_id TEXT NOT NULL,
+                    dfd_version INTEGER NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    content_json TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_threat_sets_project_created
+                    ON threat_sets(project_id, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS model_runs (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                    task TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    error_code TEXT,
+                    created_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    latency_ms REAL,
+                    usage_json TEXT NOT NULL DEFAULT '{}'
+                );
                 """
             )
+            model_run_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(model_runs)")
+            }
+            for name, definition in (
+                ("completed_at", "TEXT"),
+                ("latency_ms", "REAL"),
+                ("usage_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ):
+                if name not in model_run_columns:
+                    connection.execute(
+                        f"ALTER TABLE model_runs ADD COLUMN {name} {definition}"
+                    )
 
     @staticmethod
     def _decode_project(row: sqlite3.Row | dict) -> dict[str, Any]:
@@ -234,3 +278,117 @@ class Database:
                 "UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id)
             )
         return self.get_dfd(project_id)
+
+    def save_threat_set(
+        self, threat_set: dict, *, expected_approved_at: str | None = None
+    ) -> dict[str, Any]:
+        with self.connect() as connection:
+            if expected_approved_at is not None:
+                current = connection.execute(
+                    """
+                    SELECT dfd_id, dfd_version, status, approved_at
+                    FROM dfds WHERE project_id = ?
+                    """,
+                    (threat_set["project_id"],),
+                ).fetchone()
+                if (
+                    current is None
+                    or current["status"] != "approved"
+                    or current["dfd_id"] != threat_set["dfd_id"]
+                    or current["dfd_version"] != threat_set["dfd_version"]
+                    or current["approved_at"] != expected_approved_at
+                ):
+                    raise DfdPublicationConflict(
+                        "The approved DFD changed during generation; the result was not published"
+                    )
+            connection.execute(
+                """
+                INSERT INTO threat_sets(
+                    threat_set_id, project_id, dfd_id, dfd_version, provider,
+                    model, created_at, content_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    threat_set["threat_set_id"], threat_set["project_id"],
+                    threat_set["dfd_id"], threat_set["dfd_version"],
+                    threat_set["provider"], threat_set["model"],
+                    threat_set["created_at"], json.dumps(threat_set),
+                ),
+            )
+            connection.execute(
+                "UPDATE projects SET updated_at = ? WHERE id = ?",
+                (threat_set["created_at"], threat_set["project_id"]),
+            )
+        result = self.get_threat_set(
+            threat_set["project_id"], threat_set["threat_set_id"]
+        )
+        if result is None:
+            raise RuntimeError("Saved threat set could not be reloaded")
+        return result
+
+    def _decode_threat_set(self, row: sqlite3.Row, current_dfd: dict | None) -> dict[str, Any]:
+        value = json.loads(row["content_json"])
+        current = current_dfd["dfd"] if current_dfd else None
+        value["stale"] = bool(
+            current is None
+            or current["dfd_id"] != value["dfd_id"]
+            or current["dfd_version"] != value["dfd_version"]
+        )
+        return value
+
+    def list_threat_sets(self, project_id: str) -> list[dict[str, Any]]:
+        current_dfd = self.get_dfd(project_id)
+        with self.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM threat_sets
+                WHERE project_id = ?
+                ORDER BY created_at DESC, threat_set_id DESC
+                """,
+                (project_id,),
+            ).fetchall()
+        return [self._decode_threat_set(row, current_dfd) for row in rows]
+
+    def get_threat_set(
+        self, project_id: str, threat_set_id: str
+    ) -> dict[str, Any] | None:
+        current_dfd = self.get_dfd(project_id)
+        with self.connect() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM threat_sets
+                WHERE project_id = ? AND threat_set_id = ?
+                """,
+                (project_id, threat_set_id),
+            ).fetchone()
+        return self._decode_threat_set(row, current_dfd) if row else None
+
+    def record_model_run(
+        self,
+        *,
+        run_id: str,
+        project_id: str,
+        task: str,
+        provider: str,
+        model: str,
+        status: str,
+        error_code: str | None,
+        created_at: str,
+        completed_at: str,
+        latency_ms: float,
+        usage: dict[str, int] | None = None,
+    ) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO model_runs(
+                    id, project_id, task, provider, model, status, error_code,
+                    created_at, completed_at, latency_ms, usage_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id, project_id, task, provider, model, status,
+                    error_code, created_at, completed_at, latency_ms,
+                    json.dumps(usage or {}),
+                ),
+            )

@@ -109,3 +109,43 @@ export type Project = ProjectSummary & {
   documents: DocumentRecord[];
   openrouter_consent_acknowledged: boolean;
 };
+
+export type MappingDecision = {
+  framework: "mitre_attack" | "mitre_atlas";
+  status: "mapped" | "no_defensible_mapping";
+  technique_ids: string[];
+  reason: string;
+};
+
+export type Threat = {
+  threat_id: string;
+  target_type: NodeKind | "data_flow" | "trust_boundary";
+  target_id: string;
+  is_ai_target: boolean;
+  origin: "generated" | "retained";
+  stride_category: "spoofing" | "tampering" | "repudiation" | "information_disclosure" | "denial_of_service" | "elevation_of_privilege";
+  title: string;
+  scenario: string;
+  impact: string;
+  rationale: string;
+  mitigations: string[];
+  risk: { likelihood: number; impact: number; score: number; rationale: string };
+  knowledge_evidence: Array<{ dataset: "attack" | "atlas" | "capec" | "cwe"; external_id: string; name: string }>;
+  mapping_decisions: MappingDecision[];
+  review_status: "unreviewed" | "accepted" | "rejected" | "edited";
+  review_notes?: string;
+};
+
+export type ThreatSet = {
+  schema_version: "0.2.0";
+  threat_set_id: string;
+  project_id: string;
+  dfd_id: string;
+  dfd_version: number;
+  provider: "openrouter";
+  model: string;
+  created_at: string;
+  frameworks: Framework[];
+  stale: boolean;
+  threats: Threat[];
+};

@@ -1,1 +1,1 @@
-"""Checkpoint A backend package."""
+"""AI-assisted threat-modeling backend package."""

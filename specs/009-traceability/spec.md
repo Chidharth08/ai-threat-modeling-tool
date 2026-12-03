@@ -17,7 +17,7 @@ This document proves that simplifying the engineering approach did not remove th
 | Output | `FR-OUT-01`–`06` | `004` | Mitigation/risk assertions and export demo. PDF or DOCX is required; JSON is Should. Optional risk/control mapping follows the original tier. |
 | Change handling | `FR-CHG-01` | `002` | Demo regenerate all, update affected, and keep existing. |
 | Provider switch | `FR-SET-01`, `NFR-02` | `005`, `008` | Configuration switch, disclosure gate, and fallback test. Local provider remains explicitly deferred by user decision. |
-| Evaluation/comparison | `FR-EVA-01`–`04` | `007` | Three-fixture metrics and same-DFD `openai/gpt-5.4-mini`/DeepSeek comparison. |
+| Evaluation/comparison | `FR-EVA-01`–`04` | `007` | Three-fixture metrics and same-DFD `openai/gpt-5.4`/DeepSeek comparison. |
 | Packaging/quality | `NFR-01`, `NFR-06`, `NFR-07` | `000`, `007`, `008` | Baseline timing, license register, and clean install in under 15 minutes. Local timing is deferred with local inference. |
 
 All 32 functional and 7 nonfunctional requirement IDs remain present in [requirements.md](../000-product-scope/requirements.md). Must items drive the end-to-end path; Should and Could items are implemented after that path unless needed by an explicit user decision (notably model comparison and three-way change handling).
@@ -39,10 +39,12 @@ A slice is complete when:
 | --- | --- |
 | A | Upload → extracted text → saved project. |
 | B | Generated/editable DFD → explicit approval. |
-| C | Approved DFD → Neo4j evidence → validated threats. |
-| D | Review → risk/mitigation → PDF/DOCX export. |
-| E | DFD-change options → persistence → model comparison. |
-| F | Three-fixture evaluation, README, licenses, final demo. |
+| C | Imported graph knowledge → bounded retrieval and mapping validation. |
+| D | Approved DFD → grounded, validated, persisted threats. |
+| E | Threat review → risk/mitigation display → PDF/DOCX export. |
+| F | DFD-change choices → retained or regenerated threat sets. |
+| G | Same-DFD model comparison → three-fixture evaluation. |
+| H | Packaging, security checks, licenses, and final demo. |
 
 ## Deferred design, not deferred scope
 
@@ -55,7 +57,7 @@ The following are not requirements in the SRS and are therefore postponed: immut
 - Exported example report.
 - Evaluation output for all three fixtures.
 - Proof of zero invalid technique IDs.
-- `openai/gpt-5.4-mini`/DeepSeek comparison from the same approved DFD.
+- `openai/gpt-5.4`/DeepSeek comparison from the same approved DFD.
 - Clean-machine installation timing and license register.
 
 ## Implementation evidence
@@ -79,3 +81,4 @@ retrieval misses.
 | A — project and input | Complete, 2026-11-12 | 10 backend tests passed; frontend workflow test passed; TypeScript/esbuild production build passed; `pip check` clean; full `npm audit` reported zero vulnerabilities. Supports PDF, DOCX, Markdown, text, PNG, and JPEG with local persistence and deletion. |
 | B — DFD workspace | Complete, updated 2026-11-13 | Provider-neutral OpenRouter adapter with configurable `openai/gpt-5.4-mini` primary, structured multimodal extraction, authoritative DFD validation, settings/consent persistence, editable React Flow canvas, explicit approval, and server-side threat gate. Automated provider/API/UI tests and production build pass without live API use. |
 | C — graph knowledge | Complete, 2026-11-21 | Pinned ATT&CK 20.1, ATLAS 2026.10, CAPEC 3.9, and CWE 5.0 import; completed snapshot publication; typed bounded retrieval; deterministic mapping validation; 100 backend tests, 9 frontend tests, production build and dependency checks passed; separate synthetic local Neo4j integration passed. The 21-case v3 retrieval report is illustrative and pending independent label review; T1698 and CWE-918 misses are documented. |
+| D — threat generation | Implemented, post-change publication demo pending, 2026-12-03 | Multistep STRIDE enumeration, candidate-specific graph retrieval, ATT&CK and conditional ATLAS mapping, mitigation, risk, and model self-review are implemented with strict schema, graph-ID, and DFD publication checks. The primary generation model is GPT-5.4 with DeepSeek operational fallback. ADR 0011 records the prerequisite-evidence rule and bounded application-exhaustion retrieval supplement; the combined read-only replay retrieved and selected T1499.003 for case 11. Automated validation passed 159 backend tests and 10 frontend tests; the production build and `pip check` passed, and `npm audit` found zero vulnerabilities. The 19 mapping labels remain provisional and none is human-reviewed. Diagnostic scripts are isolated under `backend/utils/`; a full threat-set publication with the latest mapping code has not been rerun. |

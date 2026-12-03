@@ -11,9 +11,11 @@ import {
   Project,
   ProjectSummary,
   SystemType,
+  ThreatSet,
 } from "./types";
 
 export const DFD_GENERATION_TIMEOUT_MS = 240_000;
+export const THREAT_GENERATION_TIMEOUT_MS = 960_000;
 
 const SYSTEM_TYPES: Array<{ value: SystemType; label: string }> = [
   { value: "web", label: "Web" },
@@ -65,10 +67,11 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [selected, setSelected] = useState<Project | null>(null);
   const [dfdRecord, setDfdRecord] = useState<DFDRecord | null>(null);
+  const [threatSets, setThreatSets] = useState<ThreatSet[]>([]);
   const [name, setName] = useState("");
   const [systemTypes, setSystemTypes] = useState<SystemType[]>([]);
   const [frameworks, setFrameworks] = useState<Framework[]>(["stride", "mitre_attack"]);
-  const [activeTab, setActiveTab] = useState<"documents" | "dfd">("documents");
+  const [activeTab, setActiveTab] = useState<"documents" | "dfd" | "threats">("documents");
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -107,12 +110,17 @@ export default function App() {
     setDirty(false);
   };
 
+  const loadThreats = async (projectId: string) => {
+    setThreatSets(await api<ThreatSet[]>(`/api/projects/${projectId}/threats`));
+  };
+
   const openProject = async (projectId: string) => {
     setMessage(null);
     try {
       const project = await api<Project>(`/api/projects/${projectId}`);
       useProject(project);
       await loadDfd(projectId);
+      await loadThreats(projectId);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not open project");
     }
@@ -137,6 +145,7 @@ export default function App() {
       setName("");
       useProject(project);
       setDfdRecord(null);
+      setThreatSets([]);
       setActiveTab("documents");
       await loadProjects();
     } catch (error) {
@@ -222,6 +231,7 @@ export default function App() {
       const record = { ...saved, provider: generated.provider, model: generated.model };
       setDfdRecord(record);
       setDirty(false);
+      await loadThreats(selected.id);
       setMessage(`Draft DFD generated with ${record.model || "the configured model"}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "DFD generation failed");
@@ -242,6 +252,7 @@ export default function App() {
       });
       setDfdRecord(record);
       setDirty(false);
+      await loadThreats(selected.id);
       setMessage("DFD draft and canvas layout saved.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save DFD");
@@ -260,9 +271,28 @@ export default function App() {
         method: "POST",
       });
       setDfdRecord(record);
-      setMessage("DFD approved. Threat generation remains locked until Checkpoint D.");
+      setMessage("DFD approved and ready for grounded threat generation.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not approve DFD");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const generateThreats = async () => {
+    if (!selected || !dfdRecord || dfdRecord.dfd.status !== "approved") return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const generated = await api<ThreatSet>(
+        `/api/projects/${selected.id}/threats/generate`,
+        { method: "POST" },
+        THREAT_GENERATION_TIMEOUT_MS,
+      );
+      await loadThreats(selected.id);
+      setMessage(`Generated ${generated.threats.length} grounded threat${generated.threats.length === 1 ? "" : "s"} with ${generated.model}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Threat generation failed");
     } finally {
       setBusy(false);
     }
@@ -275,6 +305,7 @@ export default function App() {
       await api<void>(`/api/projects/${selected.id}`, { method: "DELETE" });
       setSelected(null);
       setDfdRecord(null);
+      setThreatSets([]);
       await loadProjects();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete project");
@@ -317,9 +348,9 @@ export default function App() {
     <main>
       <header>
         <div>
-          <p className="eyebrow">Checkpoint B</p>
+          <p className="eyebrow">Checkpoint D</p>
           <h1>Threat Modeling Workspace</h1>
-          <p className="subtitle">Turn design evidence into an approved, editable data-flow diagram.</p>
+          <p className="subtitle">Turn an approved data-flow diagram into a grounded threat set.</p>
         </div>
         <div className="status"><span /> Local workspace</div>
       </header>
@@ -377,11 +408,12 @@ export default function App() {
               <nav className="tabs" aria-label="Project sections">
                 <button className={activeTab === "documents" ? "active" : ""} onClick={() => setActiveTab("documents")}>1. Documents</button>
                 <button className={activeTab === "dfd" ? "active" : ""} onClick={() => setActiveTab("dfd")}>2. DFD workspace</button>
+                <button className={activeTab === "threats" ? "active" : ""} onClick={() => setActiveTab("threats")}>3. Threats</button>
               </nav>
 
               {activeTab === "documents" ? (
                 <DocumentsPanel project={selected} busy={busy} onUpload={upload} />
-              ) : (
+              ) : activeTab === "dfd" ? (
                 <div className="dfd-workspace">
                   <section className="settings-grid">
                     <div className="settings-card">
@@ -430,7 +462,7 @@ export default function App() {
                       <div>
                         <p className="eyebrow">Cloud disclosure</p>
                         <h3>OpenRouter will receive the uploaded design content</h3>
-                        <p>Docling-structured document text, selected page/picture images, and direct PNG/JPEG uploads will be sent through OpenRouter to the configured primary model to build the DFD. Use only synthetic, public, or explicitly approved non-sensitive documents.</p>
+                        <p>Docling-structured document content and approved DFD content will be sent through OpenRouter to the configured generation models. Use only synthetic, public, or explicitly approved non-sensitive documents.</p>
                       </div>
                       <button disabled={busy} onClick={() => void acknowledgeOpenRouter()}>I understand and agree</button>
                     </section>
@@ -499,12 +531,108 @@ export default function App() {
                     </section>
                   )}
                 </div>
+              ) : (
+                <ThreatSetPanel
+                  threatSets={threatSets}
+                  dfd={dfdRecord?.dfd || null}
+                  busy={busy}
+                  canGenerate={dfdRecord?.dfd.status === "approved" && !dirty && !settingsDirty}
+                  onGenerate={generateThreats}
+                />
               )}
             </>
           )}
         </section>
       </section>
     </main>
+  );
+}
+
+export function ThreatSetPanel({
+  threatSets,
+  dfd,
+  busy,
+  canGenerate,
+  onGenerate,
+}: {
+  threatSets: ThreatSet[];
+  dfd: DFD | null;
+  busy: boolean;
+  canGenerate: boolean;
+  onGenerate: () => void;
+}) {
+  const latest = threatSets[0];
+  const targetNames = new Map<string, string>();
+  dfd?.nodes.forEach((item) => targetNames.set(item.id, item.name));
+  dfd?.data_flows.forEach((item) => targetNames.set(item.id, item.name));
+  dfd?.trust_boundaries.forEach((item) => targetNames.set(item.id, item.name));
+  return (
+    <div className="threat-workspace">
+      <div className="generation-row">
+        <div>
+          <p className="eyebrow">Grounded generation</p>
+          <h3>Enumerate, map, mitigate, and self-review threats</h3>
+          <p>Generation requires the exact approved DFD and an available Neo4j knowledge snapshot.</p>
+        </div>
+        <button disabled={busy || !canGenerate} onClick={onGenerate}>
+          {busy ? "Generating…" : latest ? "Generate new threat set" : "Generate threats"}
+        </button>
+      </div>
+      {!canGenerate && <p className="empty">Approve and save the DFD before generating threats.</p>}
+      {!latest ? (
+        <p className="empty">No threat sets have been generated for this project.</p>
+      ) : (
+        <section className="threat-set">
+          <div className="threat-set-heading">
+            <div>
+              <p className="eyebrow">DFD version {latest.dfd_version}</p>
+              <h3>{latest.threats.length} generated threat{latest.threats.length === 1 ? "" : "s"}</h3>
+              <small>{latest.model} through {latest.provider}</small>
+            </div>
+            {latest.stale && <span className="stale-warning">Stale — DFD changed</span>}
+          </div>
+          <div className="threat-list">
+            {latest.threats.map((threat) => (
+              <article className="threat-card" key={threat.threat_id}>
+                <div className="threat-title">
+                  <div>
+                    <span>{threat.stride_category.replaceAll("_", " ")}</span>
+                    <h4>{threat.title}</h4>
+                    <small>{targetNames.get(threat.target_id) || threat.target_id} · {threat.target_type.replaceAll("_", " ")}</small>
+                  </div>
+                  <strong>Risk {threat.risk.score}/25</strong>
+                </div>
+                <p>{threat.scenario}</p>
+                <dl>
+                  <div><dt>Impact</dt><dd>{threat.impact}</dd></div>
+                  <div><dt>Rationale</dt><dd>{threat.rationale}</dd></div>
+                  <div><dt>Risk basis</dt><dd>L{threat.risk.likelihood} × I{threat.risk.impact}: {threat.risk.rationale}</dd></div>
+                </dl>
+                <div className="threat-columns">
+                  <div>
+                    <h5>Mitigations</h5>
+                    <ul>{threat.mitigations.map((item) => <li key={item}>{item}</li>)}</ul>
+                  </div>
+                  <div>
+                    <h5>Knowledge evidence</h5>
+                    <ul>{threat.knowledge_evidence.map((item) => <li key={`${item.dataset}:${item.external_id}`}><b>{item.external_id}</b> — {item.name}</li>)}</ul>
+                  </div>
+                </div>
+                <div className="mapping-list">
+                  {threat.mapping_decisions.map((decision) => (
+                    <div key={decision.framework}>
+                      <b>{decision.framework === "mitre_attack" ? "MITRE ATT&CK" : "MITRE ATLAS"}</b>
+                      <span>{decision.status === "mapped" ? decision.technique_ids.join(", ") : "No defensible mapping"}</span>
+                      <small>{decision.reason}</small>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }
 

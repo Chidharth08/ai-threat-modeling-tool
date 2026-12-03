@@ -11,10 +11,11 @@ This feature keeps OpenRouter details behind one small interface. Feature code a
 
 | Role | Provider | Model |
 | --- | --- | --- |
-| Primary | OpenRouter | `openai/gpt-5.4-mini` |
+| Primary | OpenRouter | `openai/gpt-5.4` |
 | Fallback and comparator | OpenRouter | `deepseek/deepseek-v4.1-flash-1017` |
 
 Model names are configuration, not scattered constants. Local/Ollama adapters are not part of this PoC.
+The primary-model change is recorded in ADR 0010; the model remains configurable.
 
 ## Minimal interface
 

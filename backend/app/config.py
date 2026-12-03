@@ -43,7 +43,7 @@ class Settings:
     max_dfd_prompt_chars: int = 300_000
     max_multimodal_request_bytes: int = 18 * 1024 * 1024
     openrouter_model: str = field(
-        default_factory=lambda: os.getenv("OPENROUTER_MODEL", "openai/gpt-5.4-mini")
+        default_factory=lambda: os.getenv("OPENROUTER_MODEL", "openai/gpt-5.4")
     )
     openrouter_fallback_model: str = field(
         default_factory=lambda: os.getenv(
@@ -60,16 +60,16 @@ class Settings:
         default_factory=lambda: int(os.getenv("OPENROUTER_MAX_OUTPUT_TOKENS", "8192"))
     )
     openrouter_max_cost_usd: float = field(
-        default_factory=lambda: float(os.getenv("OPENROUTER_MAX_COST_USD", "0.05"))
+        default_factory=lambda: float(os.getenv("OPENROUTER_MAX_COST_USD", "0.30"))
     )
     openrouter_prompt_cost_per_token: float = field(
         default_factory=lambda: float(
-            os.getenv("OPENROUTER_PROMPT_COST_PER_TOKEN", "0.000000065")
+            os.getenv("OPENROUTER_PROMPT_COST_PER_TOKEN", "0.0000025")
         )
     )
     openrouter_completion_cost_per_token: float = field(
         default_factory=lambda: float(
-            os.getenv("OPENROUTER_COMPLETION_COST_PER_TOKEN", "0.00000026")
+            os.getenv("OPENROUTER_COMPLETION_COST_PER_TOKEN", "0.000015")
         )
     )
     openrouter_embedding_model: str = field(

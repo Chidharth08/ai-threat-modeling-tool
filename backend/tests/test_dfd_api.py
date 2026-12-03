@@ -378,7 +378,6 @@ def test_edit_layout_approve_and_server_side_threat_gate(tmp_path: Path) -> None
     assert approved.status_code == 200
     assert approved.json()["dfd"]["status"] == "approved"
     assert approved.json()["dfd"]["approved_at"]
-    assert client.post(f"/api/projects/{project['id']}/threats/generate").status_code == 501
 
     moved_layout = {"positions": {dfd["nodes"][0]["id"]: {"x": 90, "y": 120}}}
     layout_only = client.put(

@@ -22,11 +22,11 @@ The complete product journey remains:
 7. Accept, reject, or edit threats.
 8. Export results and reopen them later.
 9. After a DFD change, choose regenerate all, update affected elements, or keep existing threats.
-10. Compare `openai/gpt-5.4-mini` and DeepSeek results on the same approved DFD.
+10. Compare `openai/gpt-5.4` and DeepSeek results on the same approved DFD.
 
 ## Fixed technology decisions
 
-- Primary generation model: OpenRouter `openai/gpt-5.4-mini`.
+- Primary generation model: OpenRouter `openai/gpt-5.4`.
 - Fallback and comparison model: OpenRouter `deepseek/deepseek-v4.1-flash-1017`.
 - Local/Ollama models are deferred.
 - GraphRAG store: Neo4j.
@@ -47,7 +47,7 @@ The PoC succeeds when a developer can give one uninterrupted demonstration that:
 - supports human review and export;
 - persists the project across a restart;
 - demonstrates all three DFD-change choices; and
-- produces a simple side-by-side `openai/gpt-5.4-mini`/DeepSeek comparison.
+- produces a simple side-by-side `openai/gpt-5.4`/DeepSeek comparison.
 
 Three reference systems—web, mobile plus API, and LLM-based—are used for evaluation. They do not all need polished UI demos.
 

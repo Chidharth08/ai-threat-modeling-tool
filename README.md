@@ -6,7 +6,7 @@ The planned application ingests design documents, builds an editable data flow d
 
 ## Agreed technical direction
 
-- GPT-5.4 mini through OpenRouter is the primary model for normal testing.
+- GPT-5.4 through OpenRouter is the current primary generation model.
 - DeepSeek V4.1 Flash through OpenRouter is the operational fallback and independent comparison model.
 - Local model support is deferred.
 - Neo4j powers GraphRAG using hybrid search, one-hop graph expansion, and deterministic validation.
@@ -19,14 +19,15 @@ Specifications `000` through `009` are the simplified PoC baseline. The traceabi
 
 ## Current implementation
 
-Checkpoints A and B are complete. Checkpoint C implementation is present and
-awaits its required validation run and completed pinned-source import manifest:
+Checkpoints A, B, and C are complete. Checkpoint D threat generation is
+implemented and has read-only live mapping/retrieval replay evidence. A full
+published run after the latest mapping changes remains to be demonstrated:
 
 - local project persistence and safe input for PDF, DOCX, Markdown, text, PNG, and JPEG;
 - local Docling conversion for structured PDF/DOCX Markdown, page renders, picture crops, and preview;
 - system-type and threat-framework selection;
 - explicit OpenRouter cloud-processing acknowledgement;
-- structured multimodal DFD generation with configurable `openai/gpt-5.4-mini`;
+- structured multimodal DFD generation with configurable `openai/gpt-5.4`;
 - authoritative JSON Schema and deterministic evidence/cross-reference validation;
 - editable React Flow canvas with nodes, flows, trust boundaries, evidence, and confidence flags;
 - explicit DFD approval enforced by the backend.
@@ -35,10 +36,18 @@ awaits its required validation run and completed pinned-source import manifest:
 - staged Neo4j snapshots with atomic active-snapshot publication;
 - full-text/vector hybrid retrieval with reciprocal-rank fusion and one-hop expansion; and
 - deterministic rejection of invented, out-of-evidence, revoked,
-  wrong-framework, CAPEC, and CWE technique mappings.
+  wrong-framework, CAPEC, and CWE technique mappings;
+- multistep STRIDE enumeration, evidence retrieval, technique mapping,
+  mitigation, risk scoring, and model self-review;
+- `openai/gpt-5.4` generation with bounded operational retry and complete
+  DeepSeek fallback restart;
+- publication-time DFD approval/version revalidation and atomic threat-set
+  persistence; and
+- a grounded threat-results view with evidence, mappings, mitigations, risk,
+  provider/model identity, and stale-state display.
 
-Threat generation remains unimplemented until Checkpoint C validation is
-recorded. Runtime graph access is application-read-only: Neo4j Community Edition
+Human threat review and export begin in Checkpoint E. Runtime graph access is
+application-read-only: Neo4j Community Edition
 cannot enforce a database reader role, so its configured runtime user still has
 Community Edition's implied administrator permissions.
 
@@ -84,11 +93,11 @@ Copy-Item .env.example .env
 
 The backend automatically loads the repository-root `.env` during startup. Existing shell variables take precedence over values in the file. Restart the backend after changing `.env`.
 
-OpenRouter calls have a 75-second per-attempt timeout and one application-controlled retry after a short delay. DFD generation has a four-minute browser deadline so both bounded attempts and validation can finish. A browser timeout does not cancel synchronous server work; refresh the project before retrying because the server may still save a valid result. You can adjust the provider timeout, output-token ceiling, per-operation cost ceiling, model prices, and retry delay through the documented `OPENROUTER_*` and `PROVIDER_RETRY_DELAY_SECONDS` settings in `.env`.
+OpenRouter calls have a 75-second per-attempt timeout and one application-controlled retry after a short delay. DFD generation has a four-minute browser deadline. Multistage threat generation has a sixteen-minute browser deadline to cover bounded stage retries and a complete fallback restart. A browser timeout does not cancel synchronous server work; refresh the project before retrying because the server may still save a valid result. You can adjust the provider timeout, output-token ceiling, per-operation cost ceiling, model prices, and retry delay through the documented `OPENROUTER_*` and `PROVIDER_RETRY_DELAY_SECONDS` settings in `.env`.
 
 You can alternatively set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, and `OPENROUTER_FALLBACK_MODEL` directly in the PowerShell session that starts Uvicorn.
 
-The DFD workflow sends structured document text, selected Docling visuals, and direct PNG/JPEG uploads through OpenRouter only after the user acknowledges the cloud disclosure inside the project. Use synthetic, public, or explicitly approved non-sensitive inputs.
+The DFD workflow sends structured document text, selected Docling visuals, and direct PNG/JPEG uploads through OpenRouter only after the user acknowledges the cloud disclosure inside the project. Threat generation sends the approved DFD and retrieved public knowledge evidence through the same acknowledged gateway. Use synthetic, public, or explicitly approved non-sensitive inputs.
 
 PDF and DOCX uploads are converted locally with Docling. For PDFs, the application stores 144-DPI page renders and detected picture crops, then sends picture crops—or a page render when no picture was detected—alongside the structured Markdown during DFD generation. Docling remote services, external plugins, and picture-description calls are disabled. The first PDF conversion downloads local model artifacts from Hugging Face and can take several minutes on CPU; later conversions reuse the local cache. Existing documents uploaded before this integration must be uploaded again to receive Docling assets.
 
@@ -104,10 +113,17 @@ Keep `--reload-dir backend` in the development command. Watching the repository 
 
 Open `http://127.0.0.1:8000`. For frontend development, `npm --prefix frontend run dev` rebuilds on file changes. Local project data is stored under `.data/` and is ignored by Git.
 
+The Checkpoint D mapping diagnostics live in `backend/utils/`; they are not
+loaded by the running API. See [the adjudication guide](docs/checkpoint-d-mapping-adjudication.md)
+for their commands. Their local scenarios and model responses stay under the
+ignored `.data/` directory.
+
 ### Validate the completed checkpoints
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests
 npm --prefix frontend test
 npm --prefix frontend run build
+.\.venv\Scripts\python.exe -m pip check
+npm --prefix frontend audit
 ```
