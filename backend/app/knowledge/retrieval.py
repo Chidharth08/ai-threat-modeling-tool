@@ -197,7 +197,10 @@ class RuntimeGraphStore(Protocol):
         seed_logical_ids: list[str],
         relationship_types: frozenset[str],
         limit: int,
-    ) -> list[ExpandedRecord]: ...
+        query_vector: list[float] | None = None,
+    ) -> list[ExpandedRecord]:
+        """Neighbors carry their cosine similarity to query_vector as score (0.0 without one)."""
+        ...
 
     def relationships_within(
         self,
@@ -253,7 +256,8 @@ def _select_expanded_records(
         )
         buckets.setdefault(key, []).append(item)
     for values in buckets.values():
-        values.sort(key=lambda item: item.record.logical_id)
+        # Most query-similar neighbor first; identifier order only breaks ties.
+        values.sort(key=lambda item: (-item.record.score, item.record.logical_id))
 
     selected: list[ExpandedRecord] = []
     seen = set(existing_ids)
@@ -292,6 +296,7 @@ def _retrieve_evidence_result(
     )
     lexical = [item for item in lexical if _eligible(item)]
     vector: list[GraphSearchRecord] = []
+    query_vector: list[float] | None = None
     if mode.uses_vector:
         embedding = provider.embed([request.query.strip()], "search_query")
         if (
@@ -301,8 +306,9 @@ def _retrieve_evidence_result(
             raise RetrievalError("Query embedding does not match the knowledge index contract")
         if len(embedding.vectors) != 1:
             raise RetrievalError("Query embedding must return exactly one vector")
+        query_vector = embedding.vectors[0]
         vector = graph.vector_search(
-            embedding.vectors[0], datasets, settings.vector_limit
+            query_vector, datasets, settings.vector_limit
         )
         vector = [item for item in vector if _eligible(item)]
     fused = _rrf(lexical, vector, settings.rrf_constant)
@@ -334,6 +340,7 @@ def _retrieve_evidence_result(
             seed_ids,
             settings.relationship_allowlist,
             settings.edge_limit,
+            query_vector=query_vector,
         )
         if seed_ids and mode.expands
         else []
@@ -380,7 +387,9 @@ def _retrieve_evidence_result(
                 source_object_id=record.source_object_id,
             )
     ordered_ids = [record.logical_id for record, _, _ in seeds]
-    ordered_ids.extend(sorted(set(evidence) - set(ordered_ids)))
+    neighbor_scores = {item.record.logical_id: item.record.score for item in selected_expanded}
+    ordered_ids.extend(sorted(set(evidence) - set(ordered_ids),
+                              key=lambda logical_id: (-neighbor_scores.get(logical_id, 0.0), logical_id)))
     final_ids = ordered_ids[: settings.evidence_limit]
     contexts: dict[str, list[RelationshipContext]] = {}
     induced_edges = (

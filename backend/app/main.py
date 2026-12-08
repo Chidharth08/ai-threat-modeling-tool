@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .config import Settings
+from .generation_checkpoint import GENERATION_FORMAT, GenerationCheckpoint, PROMPT_SCHEMA_VERSION, digest
 from .db import Database, DfdPublicationConflict
 from .dfd import (
     DFDValidationError,
@@ -39,13 +40,14 @@ from .knowledge.runtime_graph import Neo4jRuntimeGraphStore
 from .knowledge.mapping import MappingFramework
 from .knowledge.models import Dataset, RecordType
 from .threats import (
+    CURRENT_MAPPING_PROMPT_VERSION,
     ThreatGenerationService,
     ThreatOperationalError,
     ThreatPublicationError,
     ThreatValidationError,
 )
 from .review import ReviewGraphUnavailable, ReviewValidationError, apply_review
-from .reports import report_sections, render_docx, render_pdf
+from .reports import REPORT_SCOPES, report_sections, render_docx, render_pdf
 from .change import STRATEGIES, carry_forward, diff_dfd_targets
 
 
@@ -372,12 +374,12 @@ def create_app(
                 )
             active_provider = OpenRouterProvider(
                 api_key=active_settings.openrouter_api_key,
-                model=active_settings.openrouter_model,
+                model=active_settings.openrouter_dfd_model,
                 timeout_ms=active_settings.openrouter_timeout_ms,
                 max_output_tokens=active_settings.openrouter_max_output_tokens,
                 max_cost_usd=active_settings.openrouter_max_cost_usd,
-                prompt_cost_per_token=active_settings.openrouter_prompt_cost_per_token,
-                completion_cost_per_token=active_settings.openrouter_completion_cost_per_token,
+                prompt_cost_per_token=active_settings.openrouter_dfd_prompt_cost_per_token,
+                completion_cost_per_token=active_settings.openrouter_dfd_completion_cost_per_token,
             )
         try:
             request = build_provider_request(
@@ -599,23 +601,29 @@ def create_app(
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
-    @app.get("/api/projects/{project_id}/threats/{threat_set_id}/export.docx")
-    def export_threat_docx(project_id: str, threat_set_id: str) -> Response:
+    def report_for(project_id: str, threat_set_id: str, scope: str) -> tuple[list, str]:
+        if scope not in REPORT_SCOPES:
+            raise HTTPException(status_code=422, detail="Report scope must be reviewed or draft")
         project, threat_set = export_set(project_id, threat_set_id)
         current = database.get_dfd(project_id)
-        sections = report_sections(project, threat_set, current["dfd"] if current else None)
+        sections = report_sections(project, threat_set, current["dfd"] if current else None,
+                                   scope=scope)
+        prefix = "threat-draft" if scope == "draft" else "threat-report"
+        return sections, f"{prefix}-{threat_set_id}"
+
+    @app.get("/api/projects/{project_id}/threats/{threat_set_id}/export.docx")
+    def export_threat_docx(project_id: str, threat_set_id: str, scope: str = "reviewed") -> Response:
+        sections, name = report_for(project_id, threat_set_id, scope)
         return download(
             render_docx(sections),
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            f"threat-report-{threat_set_id}.docx",
+            f"{name}.docx",
         )
 
     @app.get("/api/projects/{project_id}/threats/{threat_set_id}/export.pdf")
-    def export_threat_pdf(project_id: str, threat_set_id: str) -> Response:
-        project, threat_set = export_set(project_id, threat_set_id)
-        current = database.get_dfd(project_id)
-        sections = report_sections(project, threat_set, current["dfd"] if current else None)
-        return download(render_pdf(sections), "application/pdf", f"threat-report-{threat_set_id}.pdf")
+    def export_threat_pdf(project_id: str, threat_set_id: str, scope: str = "reviewed") -> Response:
+        sections, name = report_for(project_id, threat_set_id, scope)
+        return download(render_pdf(sections), "application/pdf", f"{name}.pdf")
 
     @app.get("/api/projects/{project_id}/threats/{threat_set_id}/export.json")
     def export_threat_json(project_id: str, threat_set_id: str) -> Response:
@@ -632,7 +640,18 @@ def create_app(
 
     def _run_threat_generation(project_id: str, *, target_ids: set[str] | None = None,
                                source_set: dict | None = None, diff=None,
-                               expected_change: dict | None = None) -> dict:
+                               expected_change: dict | None = None,
+                               resume_checkpoint: bool = False,
+                               resume_mapping_effort: str | None = None,
+                               resume_mapping_max_tokens: int | None = None) -> dict:
+        if (resume_mapping_effort is not None or resume_mapping_max_tokens is not None) and not resume_checkpoint:
+            raise HTTPException(status_code=400, detail="Mapping override requires checkpoint resume")
+        if resume_mapping_effort is not None and resume_mapping_effort not in {
+            "none", "minimal", "low", "medium", "high", "xhigh", "max"
+        }:
+            raise HTTPException(status_code=400, detail="Invalid mapping reasoning effort")
+        if resume_mapping_max_tokens is not None and resume_mapping_max_tokens < 1:
+            raise HTTPException(status_code=400, detail="Mapping max tokens must be positive")
         project = project_or_404(project_id)
         current = database.get_dfd(project_id)
         if current is None or current["dfd"]["status"] != "approved":
@@ -667,12 +686,17 @@ def create_app(
                 completion_cost_per_token=active_settings.openrouter_completion_cost_per_token,
                 embedding_model=active_settings.openrouter_embedding_model,
                 embedding_dimensions=active_settings.openrouter_embedding_dimensions,
+                temperature=active_settings.openrouter_temperature,
+                reasoning_effort=(active_settings.openrouter_threat_reasoning_effort
+                                  if model == "deepseek/deepseek-v4.1-flash" else None),
+                provider_order=(active_settings.openrouter_threat_provider_order
+                                if model == "deepseek/deepseek-v4.1-flash" else ()),
             )
 
         needs_model = target_ids is None or bool(target_ids)
         primary = (app.state.provider or configured_provider(active_settings.openrouter_model)) if needs_model else None
         fallback = app.state.fallback_provider
-        if needs_model and fallback is None and app.state.provider is None:
+        if needs_model and fallback is None and app.state.provider is None and active_settings.openrouter_fallback_model:
             fallback = configured_provider(active_settings.openrouter_fallback_model)
 
         runtime_graph = app.state.graph
@@ -699,6 +723,7 @@ def create_app(
                 ) from error
 
         def record_run(**values) -> None:
+            model_runs.append(dict(values))
             database.record_model_run(
                 run_id=str(uuid4()),
                 project_id=project_id,
@@ -706,7 +731,161 @@ def create_app(
                 **values,
             )
 
+        model_runs: list[dict] = []
+        graph_import_id = None
+        stage_settings = {
+            "enumeration": {"reasoning_effort": active_settings.threat_enumeration_reasoning_effort,
+                            "max_tokens": active_settings.threat_enumeration_max_output_tokens},
+            "mapping": {"reasoning_effort": active_settings.threat_mapping_reasoning_effort,
+                        "max_tokens": active_settings.threat_mapping_max_output_tokens},
+            "review": {"reasoning_effort": active_settings.threat_review_reasoning_effort,
+                       "max_tokens": active_settings.threat_review_max_output_tokens},
+        }
+
+        def empty_response_rate() -> float | None:
+            if any(run.get("error_code") == "empty_response" and
+                   any("error_code" not in call for call in run.get("call_details", []))
+                   for run in model_runs):
+                return None  # Legacy failed attempts did not retain per-call classification.
+            calls = [call for run in model_runs for call in run.get("call_details", [])]
+            return sum(call.get("error_code") == "empty_response" for call in calls) / len(calls) if calls else 0.0
+
+        def save_capture(status: str, *, result: dict | None = None,
+                         error_code: str | None = None, error_message: str | None = None) -> None:
+            capture_dir = active_settings.evaluation_capture_dir
+            if capture_dir is None or service is None:
+                return
+            capture_dir.mkdir(parents=True, exist_ok=True)
+            capture_id = result["threat_set_id"] if result else str(uuid4())
+            payload = {
+                "run_id": capture_id, "status": status, "project_id": project_id,
+                "dfd_id": current["dfd"]["dfd_id"], "dfd_version": current["dfd"]["dfd_version"],
+                "graph_import_id": graph_import_id,
+                "provider": result.get("provider") if result else None,
+                "model": result.get("model") if result else None,
+                "error_code": error_code,
+                "error_message": error_message[:500] if error_message else None,
+                "traces": service.evaluation_traces,
+                "mapping_attempts": service.mapping_attempts,
+                "enumeration_attempts": service.enumeration_attempts,
+                "provider_attempts": (checkpoint.data.get("provider_attempts", []) if checkpoint else
+                                      [call for run in model_runs for call in run.get("call_details", [])]),
+                "excluded_candidates": service.excluded_candidates,
+                "over_budget_candidates": service.over_budget_candidates,
+                "near_duplicate_candidates": service.near_duplicate_candidates,
+                "gap_check": service.gap_check,
+                "enumeration_exclusion_rate": service.enumeration_exclusion_rate,
+                "mapping_exclusion_rate": service.mapping_exclusion_rate,
+                "empty_response_rate": empty_response_rate(),
+                "run_cost_usd": service.run_cost_usd,
+                "run_cost_estimated": service.run_cost_estimated,
+                "operational": {"model_runs": model_runs, "stage_settings": stage_settings,
+                                "mapping_prompt_version": service.mapping_prompt_version,
+                                "max_candidates": service.max_candidates,
+                                "gap_check_max": service.gap_check_max,
+                                "near_duplicate_similarity": service.near_duplicate_similarity,
+                                "parallel_calls": service.parallel_calls,
+                                "applied_resume_overrides": service.applied_resume_overrides,
+                                "run_cost_ceiling_usd": service.max_run_cost_usd},
+            }
+            (capture_dir / f"{capture_id}.json").write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+
+        service = None
         try:
+            graph_manifest = None
+            if hasattr(runtime_graph, "active_snapshot_manifest"):
+                graph_import_id, graph_manifest = runtime_graph.active_snapshot_manifest()
+            checkpoint = None
+            initial_run_cost_usd = 0.0
+            initial_run_cost_estimated = False
+            if target_ids is None:
+                checkpoint_name = f"{project_id}-{digest(primary.model)[:12]}.json"
+                checkpoint_path = active_settings.threat_checkpoint_dir / checkpoint_name
+                saved_identity = None
+                if resume_checkpoint:
+                    if not checkpoint_path.exists():
+                        raise HTTPException(status_code=409, detail="No generation checkpoint exists to resume")
+                    saved_identity = json.loads(checkpoint_path.read_text(encoding="utf-8")).get("identity", {})
+                    if saved_identity.get("generation_format") != GENERATION_FORMAT:
+                        raise HTTPException(status_code=409, detail=(
+                            "The generation checkpoint was written by an older generation format; "
+                            "start a fresh run"))
+                    if "stage_settings" in saved_identity:
+                        stage_settings = deepcopy(saved_identity["stage_settings"])
+                    else:
+                        # Checkpoints created before per-stage settings retain their
+                        # saved enumeration effort and the historical 8192 mapping/review cap.
+                        stage_settings = {
+                            "enumeration": {"reasoning_effort": saved_identity.get("enumeration_reasoning_effort", "low"),
+                                            "max_tokens": saved_identity.get("enumeration_max_output_tokens", 32768)},
+                            "mapping": {"reasoning_effort": saved_identity.get("reasoning_effort", "high"),
+                                        "max_tokens": 8192},
+                            "review": {"reasoning_effort": saved_identity.get("reasoning_effort", "high"),
+                                       "max_tokens": 8192},
+                        }
+                checkpoint_identity = {
+                    "dfd_digest": digest(current["dfd"]),
+                    "model": primary.model,
+                    "graph_import_id": graph_import_id,
+                    "graph_manifest_digest": digest(graph_manifest),
+                    "prompt_schema_version": (saved_identity.get("prompt_schema_version", PROMPT_SCHEMA_VERSION)
+                                              if saved_identity is not None else PROMPT_SCHEMA_VERSION),
+                    "batch_size": active_settings.threat_mapping_batch_size,
+                    "enumeration_batch_size": active_settings.threat_enumeration_batch_size,
+                    "enumeration_max_output_tokens": stage_settings["enumeration"]["max_tokens"],
+                    "enumeration_reasoning_effort": stage_settings["enumeration"]["reasoning_effort"],
+                    "provider_order": list(active_settings.openrouter_threat_provider_order),
+                    "temperature": active_settings.openrouter_temperature,
+                    "reasoning_effort": (saved_identity["reasoning_effort"] if saved_identity is not None else active_settings.openrouter_threat_reasoning_effort
+                                          if primary.model == "deepseek/deepseek-v4.1-flash" else None),
+                    "max_excluded_fraction": active_settings.threat_max_excluded_fraction,
+                    "embedding_model": active_settings.openrouter_embedding_model,
+                    "retrieval_settings": {
+                        "lexical_limit": active_settings.knowledge_lexical_limit,
+                        "vector_limit": active_settings.knowledge_vector_limit,
+                        "seed_limit": active_settings.knowledge_seed_limit,
+                        "evidence_limit": active_settings.knowledge_evidence_limit,
+                        "edge_limit": active_settings.knowledge_edge_limit,
+                        "rrf_constant": active_settings.knowledge_rrf_constant,
+                        "relationships": list(active_settings.knowledge_relationship_allowlist),
+                    },
+                    "frameworks": project["frameworks"],
+                }
+                if saved_identity is None or "stage_settings" in saved_identity:
+                    checkpoint_identity["stage_settings"] = stage_settings
+                checkpoint_identity["generation_format"] = GENERATION_FORMAT
+                checkpoint_identity["max_candidates"] = (
+                    saved_identity["max_candidates"] if saved_identity is not None
+                    else active_settings.threat_max_candidates)
+                for key, value in (("gap_check_max", active_settings.threat_gap_check_max),
+                                   ("near_duplicate_similarity", active_settings.threat_near_duplicate_similarity)):
+                    checkpoint_identity[key] = saved_identity[key] if saved_identity is not None else value
+                if saved_identity is None or "mapping_prompt_version" in saved_identity:
+                    checkpoint_identity["mapping_prompt_version"] = (
+                        saved_identity["mapping_prompt_version"] if saved_identity is not None else CURRENT_MAPPING_PROMPT_VERSION)
+                try:
+                    checkpoint = GenerationCheckpoint(
+                        checkpoint_path,
+                        checkpoint_identity, resume=resume_checkpoint,
+                    )
+                except ValueError as error:
+                    raise HTTPException(status_code=409, detail=str(error)) from error
+                if resume_checkpoint:
+                    model_runs.extend(deepcopy(checkpoint.data.get("model_runs", [])))
+                    saved_attempts = checkpoint.data.get("provider_attempts", [])
+                    initial_run_cost_usd += sum(item.get("cost_usd", 0.0) for item in saved_attempts)
+                    initial_run_cost_estimated = any(item.get("cost_estimated", False) for item in saved_attempts)
+                    for old_run in model_runs:
+                        if any("cost_usd" in call for call in old_run.get("call_details", [])):
+                            continue
+                        usage = old_run.get("usage", {})
+                        initial_run_cost_usd += (
+                            usage.get("prompt_tokens", 0) * active_settings.openrouter_prompt_cost_per_token
+                            + usage.get("completion_tokens", 0) * active_settings.openrouter_completion_cost_per_token
+                        )
+                        initial_run_cost_estimated = True
             service = ThreatGenerationService(
                 primary_provider=primary,
                 fallback_provider=fallback,
@@ -725,6 +904,34 @@ def create_app(
                 ),
                 retry_delay_seconds=active_settings.provider_retry_delay_seconds,
                 run_recorder=record_run,
+                mapping_batch_size=active_settings.threat_mapping_batch_size,
+                enumeration_batch_size=active_settings.threat_enumeration_batch_size,
+                enumeration_max_output_tokens=stage_settings["enumeration"]["max_tokens"],
+                enumeration_reasoning_effort=stage_settings["enumeration"]["reasoning_effort"],
+                mapping_max_output_tokens=stage_settings["mapping"]["max_tokens"],
+                mapping_reasoning_effort=stage_settings["mapping"]["reasoning_effort"],
+                review_max_output_tokens=stage_settings["review"]["max_tokens"],
+                review_reasoning_effort=stage_settings["review"]["reasoning_effort"],
+                mapping_prompt_version=(checkpoint.identity.get("mapping_prompt_version", "parent-preference-v1")
+                                        if checkpoint else CURRENT_MAPPING_PROMPT_VERSION),
+                max_candidates=(checkpoint.identity["max_candidates"] if checkpoint
+                                else active_settings.threat_max_candidates),
+                gap_check_max=(checkpoint.identity["gap_check_max"] if checkpoint
+                               else active_settings.threat_gap_check_max),
+                near_duplicate_similarity=(checkpoint.identity["near_duplicate_similarity"] if checkpoint
+                                           else active_settings.threat_near_duplicate_similarity),
+                parallel_calls=active_settings.threat_parallel_calls,
+                mapping_retry_max_output_tokens=active_settings.threat_mapping_retry_max_output_tokens,
+                max_consecutive_budget_exhaustions=active_settings.threat_max_consecutive_budget_exhaustions,
+                max_run_cost_usd=active_settings.threat_max_run_cost_usd,
+                initial_run_cost_usd=initial_run_cost_usd,
+                initial_run_cost_estimated=initial_run_cost_estimated,
+                resume_mapping_override=({
+                    "reasoning_effort": resume_mapping_effort or stage_settings["mapping"]["reasoning_effort"],
+                    "max_tokens": resume_mapping_max_tokens or stage_settings["mapping"]["max_tokens"],
+                } if (resume_mapping_effort is not None or resume_mapping_max_tokens is not None) else None),
+                max_excluded_fraction=active_settings.threat_max_excluded_fraction,
+                checkpoint=checkpoint,
             )
             result = service.generate(project, current["dfd"], target_ids=target_ids) if needs_model else None
             if source_set is not None:
@@ -754,17 +961,30 @@ def create_app(
                         service.fallback_provider = None
                         result = service.generate(project, current["dfd"])
             assert result is not None
-            return database.save_threat_set(
+            result["empty_response_rate"] = empty_response_rate()
+            result["stage_settings"] = deepcopy(stage_settings)
+            result["run_cost_usd"] = service.run_cost_usd
+            result["run_cost_estimated"] = service.run_cost_estimated
+            result["run_cost_ceiling_usd"] = service.max_run_cost_usd
+            published = database.save_threat_set(
                 result, expected_approved_at=current["dfd"]["approved_at"],
                 expected_change=expected_change,
+                excluded_candidates=service.excluded_candidates,
+                mapping_attempts=service.mapping_attempts,
             )
+            if checkpoint is not None and result["model"] == primary.model:
+                checkpoint.complete()
+            save_capture("published", result=published)
+            return published
         except ThreatPublicationError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         except ThreatValidationError as error:
+            save_capture("rejected", error_code="invalid_model_output", error_message=str(error))
             raise HTTPException(status_code=422, detail=str(error)) from error
         except RetrievalError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
         except ThreatOperationalError as error:
+            save_capture("failed", error_code=error.code, error_message=str(error))
             raise HTTPException(status_code=502, detail=str(error)) from error
         except DfdPublicationConflict as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
@@ -773,11 +993,17 @@ def create_app(
                 runtime_graph.close()
 
     @app.post("/api/projects/{project_id}/threats/generate", status_code=status.HTTP_201_CREATED)
-    def generate_threats(project_id: str) -> dict:
+    def generate_threats(project_id: str, resume_checkpoint: bool = False,
+                         resume_mapping_effort: str | None = None,
+                         resume_mapping_max_tokens: int | None = None) -> dict:
         pending = database.get_dfd_change(project_id)
         if pending and pending["status"] == "pending":
             raise HTTPException(status_code=409, detail="Apply the pending DFD change choice first")
-        return _run_threat_generation(project_id)
+        return _run_threat_generation(
+            project_id, resume_checkpoint=resume_checkpoint,
+            resume_mapping_effort=resume_mapping_effort,
+            resume_mapping_max_tokens=resume_mapping_max_tokens,
+        )
 
     @app.post("/api/projects/{project_id}/threats/apply-dfd-change", status_code=status.HTTP_201_CREATED)
     def apply_dfd_change(project_id: str) -> dict:

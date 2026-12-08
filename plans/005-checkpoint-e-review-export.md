@@ -74,7 +74,8 @@ and report. This adds no model task or automatic risk decision.
 
 - Export operates on the selected persisted threat set, not on the currently
   visible filter result. Both reports include accepted and edited threats
-  only. It lists counts of accepted, edited, rejected, and unreviewed threats,
+  only (amended by ADR 0024: a separate `draft` scope lists every threat with
+  its review status, for expert review). It lists counts of accepted, edited, rejected, and unreviewed threats,
   so exclusions are visible. Export is allowed before every threat is
   reviewed; the UI states which threats will be included.
 - The report contains project name, source DFD ID/version, generation time,

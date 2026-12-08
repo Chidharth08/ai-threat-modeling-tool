@@ -623,8 +623,8 @@ measure:
 
 Those are downstream generation and decision metrics. They should reuse this
 retrieval evidence, not replace or blur the retrieval evaluation described
-here. Checkpoint G remains incomplete until the broader model-comparison and
-threat-quality requirements are implemented.
+here. Checkpoint G remains incomplete until the broader threat-quality
+evaluation requirements are implemented.
 
 ## Final takeaway
 

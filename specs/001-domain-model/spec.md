@@ -24,7 +24,7 @@ The app needs a few stable nouns so that a “DFD,” “run,” or “mapping�
 
 - A project has many source documents and one current DFD.
 - A DFD contains nodes, data flows, and trust boundaries.
-- An approved DFD can have several threat sets—for example, one from `openai/gpt-5.4` and one from DeepSeek.
+- An approved DFD can have several threat sets from separate runs, each recording its generation model.
 - A threat belongs to one threat set and points to one DFD element.
 - A threat contains one or more mapping decisions and the graph records that support them.
 - A model run records how a DFD or threat set was produced.

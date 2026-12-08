@@ -2,6 +2,8 @@
 
 Status: accepted for Checkpoint D, 2026-12-02
 
+Amended by ADR 0023 (the application-exhaustion supplement is replaced).
+
 ## Context
 
 A frozen 19-case GPT-5.4 replay passed structural validation but still marked

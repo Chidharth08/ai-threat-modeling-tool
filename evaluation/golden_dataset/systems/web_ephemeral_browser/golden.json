@@ -1,0 +1,643 @@
+{
+  "system_id": "web-ephemeral-browser",
+  "system_type": "web_application",
+  "title": "Ephemeral Browser Isolation Platform",
+  "frameworks": [
+    "ATT&CK Enterprise"
+  ],
+  "design_doc": "design_doc.md",
+  "provenance": {
+    "design": "Generated from the OWASP Threat Model Library model (components, flows, zones). Threats removed.",
+    "threat_text": "Expert-authored, from the same model (title, description, affected components, CAPEC, CWE).",
+    "stride_and_attack_labels": "Authored by the dataset curator; NOT part of the source model."
+  },
+  "source": "https://github.com/OWASP/www-project-threat-model-library (threat-models/web-applications/ephemeral-browser-isolation-threat-model.json)",
+  "license": "MIT (repository)",
+  "dfd": {
+    "actors": [
+      {
+        "id": "end-user",
+        "name": "End User"
+      },
+      {
+        "id": "platform-admin",
+        "name": "Platform Administrator"
+      },
+      {
+        "id": "malicious-website",
+        "name": "Malicious Website Operator"
+      }
+    ],
+    "components": [
+      {
+        "id": "api-gateway",
+        "name": "API Gateway",
+        "zone": "control-plane"
+      },
+      {
+        "id": "auth-service",
+        "name": "Authentication Service",
+        "zone": "control-plane"
+      },
+      {
+        "id": "session-orchestrator",
+        "name": "Session Orchestrator",
+        "zone": "control-plane"
+      },
+      {
+        "id": "policy-engine",
+        "name": "Policy Engine",
+        "zone": "control-plane"
+      },
+      {
+        "id": "audit-logger",
+        "name": "Audit Logger",
+        "zone": "control-plane"
+      },
+      {
+        "id": "browser-instance",
+        "name": "Isolated Browser Instance",
+        "zone": "container-runtime"
+      },
+      {
+        "id": "container-runtime",
+        "name": "Container Runtime Engine",
+        "zone": "container-runtime"
+      },
+      {
+        "id": "video-encoder",
+        "name": "Video Encoder",
+        "zone": "streaming-layer"
+      },
+      {
+        "id": "stream-proxy",
+        "name": "Stream Proxy",
+        "zone": "streaming-layer"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "ephemeral-storage",
+        "name": "Ephemeral Container Storage",
+        "zone": "container-runtime"
+      },
+      {
+        "id": "audit-log-store",
+        "name": "Audit Log Storage",
+        "zone": "control-plane"
+      },
+      {
+        "id": "user-credential-store",
+        "name": "User Credential Store",
+        "zone": "control-plane"
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "user-to-api",
+        "from": "end-user",
+        "to": "api-gateway",
+        "description": "HTTPS requests from user endpoint to platform API for session management."
+      },
+      {
+        "id": "api-to-auth",
+        "from": "api-gateway",
+        "to": "auth-service",
+        "description": "Credential validation and token issuance requests."
+      },
+      {
+        "id": "auth-to-orchestrator",
+        "from": "auth-service",
+        "to": "session-orchestrator",
+        "description": "Authenticated session provisioning requests with user context."
+      },
+      {
+        "id": "orchestrator-to-container",
+        "from": "session-orchestrator",
+        "to": "container-runtime",
+        "description": "Container provisioning commands with isolation parameters and resource limits."
+      },
+      {
+        "id": "container-to-browser",
+        "from": "container-runtime",
+        "to": "browser-instance",
+        "description": "Browser process launch within isolated namespace."
+      },
+      {
+        "id": "browser-to-internet",
+        "from": "browser-instance",
+        "to": "malicious-website",
+        "description": "Outbound HTTPS requests to external websites from isolated browser."
+      },
+      {
+        "id": "browser-to-storage",
+        "from": "browser-instance",
+        "to": "ephemeral-storage",
+        "description": "Write cookies, cache, downloads, and browser state to ephemeral filesystem."
+      },
+      {
+        "id": "browser-to-encoder",
+        "from": "browser-instance",
+        "to": "video-encoder",
+        "description": "Rendered browser output captured for video encoding."
+      },
+      {
+        "id": "encoder-to-proxy",
+        "from": "video-encoder",
+        "to": "stream-proxy",
+        "description": "Compressed video stream forwarded to proxy for delivery."
+      },
+      {
+        "id": "proxy-to-user",
+        "from": "stream-proxy",
+        "to": "end-user",
+        "description": "End-to-end encrypted video stream of browser session delivered to user."
+      },
+      {
+        "id": "api-to-audit",
+        "from": "api-gateway",
+        "to": "audit-logger",
+        "description": "Session events, authentication attempts, and API calls logged for audit."
+      },
+      {
+        "id": "audit-to-logs",
+        "from": "audit-logger",
+        "to": "audit-log-store",
+        "description": "Structured audit records persisted to long-term storage."
+      },
+      {
+        "id": "policy-to-orchestrator",
+        "from": "policy-engine",
+        "to": "session-orchestrator",
+        "description": "TTL enforcement and session termination signals."
+      },
+      {
+        "id": "auth-to-credential-store",
+        "from": "auth-service",
+        "to": "user-credential-store",
+        "description": "Credential validation requests and token storage operations."
+      },
+      {
+        "id": "admin-to-api",
+        "from": "platform-admin",
+        "to": "api-gateway",
+        "description": "Administrative requests for policy configuration, infrastructure management, and audit log access."
+      },
+      {
+        "id": "admin-to-audit-logs",
+        "from": "platform-admin",
+        "to": "audit-log-store",
+        "description": "Administrative access to audit logs for security monitoring and incident investigation."
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "between": [
+          "user-endpoint",
+          "control-plane"
+        ]
+      },
+      {
+        "between": [
+          "control-plane",
+          "container-runtime"
+        ]
+      },
+      {
+        "between": [
+          "container-runtime",
+          "streaming-layer"
+        ]
+      },
+      {
+        "between": [
+          "container-runtime",
+          "public-internet"
+        ]
+      }
+    ]
+  },
+  "golden_threats": [
+    {
+      "id": "WEB-T01",
+      "title": "Persistent tracking and fingerprinting across sessions",
+      "description": "Tracking networks use cookies, IndexedDB, local storage, and browser fingerprinting to correlate user identity across sessions, undermining privacy guarantees.",
+      "targets": [
+        "browser-instance"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / persistent-tracking-fingerprinting"
+      ],
+      "capec": [
+        "CAPEC-148"
+      ],
+      "cwe": [
+        "CWE-359"
+      ],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": true,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T02",
+      "title": "Credential and token leakage via session persistence",
+      "description": "OAuth tokens, session cookies, and saved credentials persist in browser storage, creating risk of theft if session is compromised or storage not properly destroyed.",
+      "targets": [
+        "browser-instance",
+        "container-runtime"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / credential-token-leakage"
+      ],
+      "capec": [
+        "CAPEC-204"
+      ],
+      "cwe": [
+        "CWE-522"
+      ],
+      "attack_techniques": {
+        "primary": [
+          "T1539"
+        ],
+        "acceptable": [
+          "T1528",
+          "T1539",
+          "T1552",
+          "T1555.003"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T03",
+      "title": "Malware attempting to persist across session destruction",
+      "description": "Drive-by malware, cryptominers, or persistent XSS payloads attempt to survive session termination by exploiting storage, network callbacks, or browser engine bugs.",
+      "targets": [
+        "browser-instance",
+        "container-runtime"
+      ],
+      "stride": [
+        "T",
+        "E"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / malware-persistence"
+      ],
+      "capec": [
+        "CAPEC-549"
+      ],
+      "cwe": [
+        "CWE-94"
+      ],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": [
+          "T1189",
+          "T1203",
+          "T1611"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": true,
+      "technique_label_confidence": "low",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T04",
+      "title": "Shared endpoint exploitation for session reuse",
+      "description": "Attackers on public Wi-Fi or shared workstations attempt to hijack active sessions or extract credentials from endpoint memory or cache.",
+      "targets": [
+        "stream-proxy",
+        "api-gateway"
+      ],
+      "stride": [
+        "S"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / shared-endpoint-session-reuse"
+      ],
+      "capec": [
+        "CAPEC-60"
+      ],
+      "cwe": [
+        "CWE-384"
+      ],
+      "attack_techniques": {
+        "primary": [
+          "T1539"
+        ],
+        "acceptable": [
+          "T1185",
+          "T1539",
+          "T1550.001",
+          "T1557"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T05",
+      "title": "Unauthorized session creation via control plane compromise",
+      "description": "Attacker exploits control plane vulnerabilities or stolen credentials to create unauthorized sessions, bypass rate limits, or disable audit logging.",
+      "targets": [
+        "api-gateway",
+        "auth-service",
+        "session-orchestrator"
+      ],
+      "stride": [
+        "S",
+        "E"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / control-plane-unauthorized-session"
+      ],
+      "capec": [
+        "CAPEC-115"
+      ],
+      "cwe": [
+        "CWE-287"
+      ],
+      "attack_techniques": {
+        "primary": [
+          "T1078"
+        ],
+        "acceptable": [
+          "T1078",
+          "T1110",
+          "T1190"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T06",
+      "title": "Session TTL bypass for indefinite session extension",
+      "description": "Attacker or compromised user manipulates session lifecycle to bypass TTL enforcement, maintaining long-lived sessions that accumulate tracking data.",
+      "targets": [
+        "policy-engine",
+        "session-orchestrator"
+      ],
+      "stride": [
+        "T",
+        "E"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / ttl-bypass-session-extension"
+      ],
+      "capec": [
+        "CAPEC-207"
+      ],
+      "cwe": [
+        "CWE-613"
+      ],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": true,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T07",
+      "title": "Container escape to access other sessions or host system",
+      "description": "Attacker exploits container runtime or kernel vulnerabilities to escape isolation, access other sessions, or compromise host infrastructure.",
+      "targets": [
+        "container-runtime",
+        "browser-instance"
+      ],
+      "stride": [
+        "E"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / container-escape"
+      ],
+      "capec": [
+        "CAPEC-233"
+      ],
+      "cwe": [
+        "CWE-269"
+      ],
+      "attack_techniques": {
+        "primary": [
+          "T1611"
+        ],
+        "acceptable": [
+          "T1068",
+          "T1611"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T08",
+      "title": "Streaming layer interception exposing browser session content",
+      "description": "Attacker intercepts or decrypts video stream to observe user browsing activity, credentials entered, or sensitive information displayed.",
+      "targets": [
+        "video-encoder",
+        "stream-proxy"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / streaming-layer-exposure"
+      ],
+      "capec": [
+        "CAPEC-117"
+      ],
+      "cwe": [
+        "CWE-311"
+      ],
+      "attack_techniques": {
+        "primary": [
+          "T1557"
+        ],
+        "acceptable": [
+          "T1040",
+          "T1557"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T09",
+      "title": "Resource exhaustion denial of service",
+      "description": "Attacker floods control plane with session requests or maintains excessive concurrent sessions to exhaust compute resources and prevent legitimate usage.",
+      "targets": [
+        "api-gateway",
+        "session-orchestrator",
+        "container-runtime"
+      ],
+      "stride": [
+        "D"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / resource-exhaustion-dos"
+      ],
+      "capec": [
+        "CAPEC-125"
+      ],
+      "cwe": [
+        "CWE-400"
+      ],
+      "attack_techniques": {
+        "primary": [
+          "T1499"
+        ],
+        "acceptable": [
+          "T1498",
+          "T1499"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T10",
+      "title": "Incomplete session cleanup leaving residual artifacts",
+      "description": "Container destruction fails to fully remove ephemeral storage, leaving cookies, cache, or credentials accessible to subsequent sessions on same host.",
+      "targets": [
+        "container-runtime",
+        "session-orchestrator"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / incomplete-session-cleanup"
+      ],
+      "capec": [
+        "CAPEC-37"
+      ],
+      "cwe": [
+        "CWE-459"
+      ],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": true,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "WEB-T11",
+      "title": "Browser engine zero-day exploitation",
+      "description": "Attacker exploits unpatched browser vulnerability to achieve remote code execution, sandbox escape, or information disclosure within session.",
+      "targets": [
+        "browser-instance"
+      ],
+      "stride": [
+        "E"
+      ],
+      "label_source": "expert_text_authored_labels",
+      "source_refs": [
+        "OWASP Threat Model Library: ephemeral-browser-isolation-threat-model / browser-engine-zero-day"
+      ],
+      "capec": [
+        "CAPEC-233"
+      ],
+      "cwe": [
+        "CWE-416"
+      ],
+      "attack_techniques": {
+        "primary": [
+          "T1203"
+        ],
+        "acceptable": [
+          "T1189",
+          "T1203"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    }
+  ]
+}

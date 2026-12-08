@@ -75,7 +75,8 @@ def build_diagnostic(threats, retrieved, mapping):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--frozen", action="store_true", help="Use the saved 19-case shortlist and descriptions")
-    parser.add_argument("--model", choices=tuple(REPLAY_MODELS), default="openai/gpt-5.4-mini")
+    parser.add_argument("--model", choices=tuple(REPLAY_MODELS), required=True,
+                        help="Explicit archival model for this historical comparison")
     args = parser.parse_args()
     use_frozen = args.frozen
     root = Path(__file__).resolve().parents[2]

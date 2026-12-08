@@ -13,6 +13,27 @@ from app.knowledge.runtime_graph import (
 )
 
 
+def test_connect_suppresses_only_deprecation_notifications(monkeypatch):
+    from neo4j import GraphDatabase, NotificationDisabledClassification
+
+    captured = {}
+
+    class Driver:
+        def verify_connectivity(self):
+            pass
+
+    def fake_driver(uri, **kwargs):
+        captured.update(kwargs)
+        return Driver()
+
+    monkeypatch.setattr(GraphDatabase, "driver", fake_driver)
+    Neo4jRuntimeGraphStore.connect(uri="bolt://localhost:7687", username="neo4j",
+                                   password="test", database="neo4j")
+    assert captured["notifications_disabled_classifications"] == [
+        NotificationDisabledClassification.DEPRECATION
+    ]
+
+
 class Result:
     def data(self):
         return []

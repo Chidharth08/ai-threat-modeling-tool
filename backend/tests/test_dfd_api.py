@@ -159,6 +159,8 @@ def valid_output(document_id: str) -> dict:
             }
         ],
     }
+
+
     return {
         "title": "Assistant DFD",
         "nodes": [
@@ -202,6 +204,27 @@ def valid_output(document_id: str) -> dict:
         ],
         "assumptions": ["Authentication details are not specified."],
     }
+
+
+def test_dfd_generation_uses_separate_qwen_model(tmp_path: Path, monkeypatch) -> None:
+    settings = Settings(database_path=tmp_path / "app.sqlite3", upload_dir=tmp_path / "uploads",
+                        openrouter_api_key="test-key", openrouter_model="deepseek/deepseek-v4.1-flash",
+                        openrouter_dfd_model="qwen/qwen3.8-flash")
+    client = TestClient(create_app(settings))
+    project, document_id, _ = create_configured_project(client)
+    selected = []
+
+    def provider_factory(**kwargs):
+        selected.append(kwargs)
+        provider = FakeProvider([valid_output(document_id)])
+        provider.model = kwargs["model"]
+        return provider
+
+    monkeypatch.setattr("app.main.OpenRouterProvider", provider_factory)
+    response = client.post(f"/api/projects/{project['id']}/dfd/generate")
+    assert response.status_code == 201
+    assert response.json()["model"] == "qwen/qwen3.8-flash"
+    assert selected[0]["model"] == "qwen/qwen3.8-flash"
 
 
 def test_settings_persist_and_ai_requires_atlas(tmp_path: Path) -> None:

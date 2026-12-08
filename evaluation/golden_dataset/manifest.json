@@ -1,0 +1,44 @@
+{
+  "dataset": "threat-model-golden-set",
+  "version": "0.1.0",
+  "created": "2026-12-03",
+  "attack_version": "Enterprise v20.1 + Mobile (snapshot in reference/)",
+  "atlas_version": "5.6.0",
+  "systems": [
+    {
+      "system_id": "llm-knowledge-assistant",
+      "type": "llm_application",
+      "path": "systems/llm_knowledge_assistant/golden.json",
+      "design_doc": "systems/llm_knowledge_assistant/design_doc.md",
+      "threats": 11,
+      "unmappable_by_design": 0,
+      "frameworks": [
+        "ATLAS",
+        "ATT&CK Enterprise"
+      ]
+    },
+    {
+      "system_id": "mobile-appyness",
+      "type": "mobile_app_with_api",
+      "path": "systems/mobile_appyness/golden.json",
+      "design_doc": "systems/mobile_appyness/design_doc.md",
+      "threats": 10,
+      "unmappable_by_design": 3,
+      "frameworks": [
+        "ATT&CK Enterprise",
+        "ATT&CK Mobile"
+      ]
+    },
+    {
+      "system_id": "web-ephemeral-browser",
+      "type": "web_application",
+      "path": "systems/web_ephemeral_browser/golden.json",
+      "design_doc": "systems/web_ephemeral_browser/design_doc.md",
+      "threats": 11,
+      "unmappable_by_design": 4,
+      "frameworks": [
+        "ATT&CK Enterprise"
+      ]
+    }
+  ]
+}

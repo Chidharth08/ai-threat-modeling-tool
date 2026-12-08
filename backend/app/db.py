@@ -91,6 +91,21 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_threat_sets_project_created
                     ON threat_sets(project_id, created_at DESC);
 
+                CREATE TABLE IF NOT EXISTS excluded_threat_candidates (
+                    threat_set_id TEXT NOT NULL REFERENCES threat_sets(threat_set_id) ON DELETE CASCADE,
+                    candidate_id TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    content_json TEXT NOT NULL,
+                    PRIMARY KEY (threat_set_id, candidate_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS threat_mapping_attempts (
+                    threat_set_id TEXT NOT NULL REFERENCES threat_sets(threat_set_id) ON DELETE CASCADE,
+                    attempt_index INTEGER NOT NULL,
+                    content_json TEXT NOT NULL,
+                    PRIMARY KEY (threat_set_id, attempt_index)
+                );
+
                 CREATE TABLE IF NOT EXISTS dfd_changes (
                     project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
                     source_dfd_json TEXT NOT NULL,
@@ -112,7 +127,10 @@ class Database:
                     created_at TEXT NOT NULL,
                     completed_at TEXT,
                     latency_ms REAL,
-                    usage_json TEXT NOT NULL DEFAULT '{}'
+                    usage_json TEXT NOT NULL DEFAULT '{}',
+                    call_details_json TEXT NOT NULL DEFAULT '[]',
+                    empty_response_count INTEGER NOT NULL DEFAULT 0,
+                    cost_usd REAL NOT NULL DEFAULT 0
                 );
                 """
             )
@@ -123,6 +141,9 @@ class Database:
                 ("completed_at", "TEXT"),
                 ("latency_ms", "REAL"),
                 ("usage_json", "TEXT NOT NULL DEFAULT '{}'"),
+                ("call_details_json", "TEXT NOT NULL DEFAULT '[]'"),
+                ("empty_response_count", "INTEGER NOT NULL DEFAULT 0"),
+                ("cost_usd", "REAL NOT NULL DEFAULT 0"),
             ):
                 if name not in model_run_columns:
                     connection.execute(
@@ -331,6 +352,8 @@ class Database:
     def save_threat_set(
         self, threat_set: dict, *, expected_approved_at: str | None = None,
         expected_change: dict | None = None,
+        excluded_candidates: list[dict] | None = None,
+        mapping_attempts: list[dict] | None = None,
     ) -> dict[str, Any]:
         with self.connect() as connection:
             if expected_approved_at is not None:
@@ -369,6 +392,18 @@ class Database:
                 "UPDATE projects SET updated_at = ? WHERE id = ?",
                 (threat_set["created_at"], threat_set["project_id"]),
             )
+            for candidate in excluded_candidates or []:
+                connection.execute(
+                    """INSERT INTO excluded_threat_candidates
+                    (threat_set_id, candidate_id, reason, content_json) VALUES (?, ?, ?, ?)""",
+                    (threat_set["threat_set_id"], candidate["candidate_id"],
+                     candidate["reason"], json.dumps(candidate)),
+                )
+            for index, attempt in enumerate(mapping_attempts or []):
+                connection.execute(
+                    "INSERT INTO threat_mapping_attempts VALUES (?, ?, ?)",
+                    (threat_set["threat_set_id"], index, json.dumps(attempt)),
+                )
             if expected_change is not None:
                 cursor = connection.execute(
                     """UPDATE dfd_changes SET status='completed', result_threat_set_id=?
@@ -386,6 +421,22 @@ class Database:
         if result is None:
             raise RuntimeError("Saved threat set could not be reloaded")
         return result
+
+    def list_excluded_candidates(self, threat_set_id: str) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT content_json FROM excluded_threat_candidates WHERE threat_set_id=? ORDER BY candidate_id",
+                (threat_set_id,),
+            ).fetchall()
+        return [json.loads(row["content_json"]) for row in rows]
+
+    def list_mapping_attempts(self, threat_set_id: str) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT content_json FROM threat_mapping_attempts WHERE threat_set_id=? ORDER BY attempt_index",
+                (threat_set_id,),
+            ).fetchall()
+        return [json.loads(row["content_json"]) for row in rows]
 
     def _decode_threat_set(self, row: sqlite3.Row, current_dfd: dict | None) -> dict[str, Any]:
         value = json.loads(row["content_json"])
@@ -455,18 +506,22 @@ class Database:
         completed_at: str,
         latency_ms: float,
         usage: dict[str, int] | None = None,
+        call_details: list[dict] | None = None,
+        empty_response_count: int = 0,
+        cost_usd: float = 0.0,
     ) -> None:
         with self.connect() as connection:
             connection.execute(
                 """
                 INSERT INTO model_runs(
                     id, project_id, task, provider, model, status, error_code,
-                    created_at, completed_at, latency_ms, usage_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, completed_at, latency_ms, usage_json, call_details_json,
+                    empty_response_count, cost_usd
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run_id, project_id, task, provider, model, status,
                     error_code, created_at, completed_at, latency_ms,
-                    json.dumps(usage or {}),
+                    json.dumps(usage or {}), json.dumps(call_details or []), empty_response_count, cost_usd,
                 ),
             )

@@ -22,9 +22,10 @@ test("threat results show risk, mitigation, evidence, and no-mapping decisions",
     dfd_id: "dfd-1",
     dfd_version: 1,
     provider: "openrouter",
-    model: "openai/gpt-5.4-mini",
+    model: "deepseek/deepseek-v4.1-flash",
     created_at: "2026-11-30T10:00:00Z",
     frameworks: ["stride", "mitre_attack"],
+    excluded_count: 1,
     stale: false,
     threats: [{
       threat_id: "threat-1",
@@ -64,9 +65,13 @@ test("threat results show risk, mitigation, evidence, and no-mapping decisions",
   assert.match(markup, /Require strong caller authentication/i);
   assert.match(markup, /CAPEC-100/i);
   assert.match(markup, /No defensible mapping/i);
+  assert.match(markup, /Excluded incomplete candidates: 1/i);
   assert.match(markup, /Accept selected/i);
   assert.match(markup, /Download PDF/i);
   assert.match(markup, /Download DOCX/i);
+  assert.match(markup, /Draft for expert review/i);
+  assert.match(markup, /export\.docx\?scope=draft/);
+  assert.match(markup, /export\.pdf\?scope=draft/);
   assert.match(markup, /Threat JSON/i);
   assert.match(markup, /DFD JSON/i);
 });

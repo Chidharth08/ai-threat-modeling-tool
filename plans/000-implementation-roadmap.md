@@ -25,7 +25,7 @@ This roadmap turns the specifications into small feature checkpoints. Work stops
 | D. Threat generation | Implemented; live demo pending | Enumerate, map, mitigate, review, validate, and persist grounded STRIDE threats. | `FR-THR-01` to `FR-THR-07`, `FR-OUT-01`, `FR-OUT-02`, `FR-SET-01`, `NFR-03` | Fake-provider tests and read-only mapping replay passed; latest mapping path's full-publication demo is deferred to the final demo. |
 | E. Review and export | Complete | Review, edit, filter, and export threats as JSON, PDF, and DOCX. | `FR-REV-01` to `FR-REV-03`, `FR-OUT-03` to `FR-OUT-06` | Review/export API and UI tests; inspected synthetic PDF, DOCX, and JSON samples. |
 | F. Change handling | Complete | Offer regenerate all, update affected, or keep existing after approved DFD changes. | `FR-CHG-01` | Three-path fake-backed integration tests and UI choice test. |
-| G. Comparison/evaluation | Not started | Compare GPT-5.4 and DeepSeek on the same DFD/evidence; score three goldens. | `FR-EVA-01` to `FR-EVA-04`, `NFR-01` | Replayable metric report and zero-invalid-ID gate. |
+| G. Evaluation | Harness implemented; baseline pending | Score generated threats against three golden threat models after human review of provisional labels. | `FR-EVA-01` to `FR-EVA-03`, `NFR-01` | Replayable per-fixture and overall metric report and zero-invalid-ID gate. The three live system runs and final adjudications are pending. `FR-EVA-04` model comparison is deferred by the 2026-12-04 user decision. |
 | H. Packaging/final demo | Not started | Clean setup, licenses, security checks, and uninterrupted demo. | `NFR-02`, `NFR-05` to `NFR-07` | Clean-machine setup under 15 minutes and final traceability evidence. |
 
 ## Dependency order

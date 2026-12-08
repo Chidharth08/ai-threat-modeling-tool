@@ -24,9 +24,33 @@
       "items": { "enum": ["stride", "mitre_attack", "mitre_atlas", "owasp_llm_top_10"] }
     },
     "stale": { "type": "boolean", "default": false },
+    "excluded_count": { "type": "integer", "minimum": 0 },
+    "enumeration_exclusion_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+    "mapping_exclusion_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+    "empty_response_rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "run_cost_usd": { "type": "number", "minimum": 0 },
+    "run_cost_estimated": { "type": "boolean" },
+    "run_cost_ceiling_usd": { "type": "number", "exclusiveMinimum": 0 },
+    "stage_settings": {
+      "type": "object", "additionalProperties": false,
+      "required": ["enumeration", "mapping", "review"],
+      "properties": {
+        "enumeration": { "$ref": "#/$defs/stageSettings" },
+        "mapping": { "$ref": "#/$defs/stageSettings" },
+        "review": { "$ref": "#/$defs/stageSettings" }
+      }
+    },
     "threats": { "type": "array", "items": { "$ref": "#/$defs/threat" } }
   },
   "$defs": {
+    "stageSettings": {
+      "type": "object", "additionalProperties": false,
+      "required": ["reasoning_effort", "max_tokens"],
+      "properties": {
+        "reasoning_effort": { "type": ["string", "null"] },
+        "max_tokens": { "type": "integer", "minimum": 1 }
+      }
+    },
     "id": { "type": "string", "minLength": 1 },
     "threat": {
       "type": "object",

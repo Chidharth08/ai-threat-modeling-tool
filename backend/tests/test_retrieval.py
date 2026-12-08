@@ -68,7 +68,7 @@ class FakeGraph:
         self.calls.append(("vector", len(vector), datasets, limit))
         return [item for item in self.vector if item.dataset in datasets][:limit]
 
-    def expand_one_hop(self, seed_ids, relationship_types, limit):
+    def expand_one_hop(self, seed_ids, relationship_types, limit, query_vector=None):
         self.calls.append(("expand", seed_ids, relationship_types, limit))
         neighbor = record("capec:CAPEC-1", Dataset.CAPEC, "CAPEC-1", 0.0)
         return [
@@ -256,7 +256,7 @@ def test_inactive_and_revoked_records_are_removed_at_application_boundary() -> N
 
 def test_one_hop_selection_round_robins_across_seed_relationship_buckets() -> None:
     class DenseGraph(FakeGraph):
-        def expand_one_hop(self, seed_ids, relationship_types, limit):
+        def expand_one_hop(self, seed_ids, relationship_types, limit, query_vector=None):
             self.calls.append(("expand", seed_ids, relationship_types, limit))
             first, second = seed_ids
             rows = [
@@ -288,6 +288,38 @@ def test_one_hop_selection_round_robins_across_seed_relationship_buckets() -> No
 
     assert "cwe:CWE-79" in {item.logical_id for item in result}
     assert len(result) == 4
+
+
+def test_one_hop_neighbors_are_ordered_by_query_similarity_not_identifier() -> None:
+    class ScoredGraph(FakeGraph):
+        def expand_one_hop(self, seed_ids, relationship_types, limit, query_vector=None):
+            self.calls.append(("expand", seed_ids, relationship_types, limit, query_vector))
+            # The graph scores each neighbor by cosine similarity to the query vector.
+            return [
+                ExpandedRecord(record(f"attack:T1134.00{index}", Dataset.ATTACK, f"T1134.00{index}", score),
+                               RelationshipContext(seed_ids[0], "subtechnique-of", "incoming"))
+                for index, score in ((1, 0.20), (2, 0.90), (3, 0.55))
+            ][:limit]
+
+        def relationships_within(self, logical_ids, relationship_types, limit):
+            return []
+
+    graph = ScoredGraph()
+    result = retrieve_evidence(
+        SearchRequest("credential theft", SearchSeedType.THREAT_CONTEXT),
+        FakeEmbeddingProvider(), graph, SearchSettings(seed_limit=2, evidence_limit=10),
+        mode=RetrievalMode.VECTOR_EXPANDED,
+    )
+    neighbors = [item.external_id for item in result if item.retrieval_sources == ("neighbor",)]
+    assert neighbors == ["T1134.002", "T1134.003", "T1134.001"]
+    expand_call = next(call for call in graph.calls if call[0] == "expand")
+    assert expand_call[4] == [0.5] * 1536
+
+    lexical_graph = ScoredGraph()
+    retrieve_evidence(SearchRequest("credential theft", SearchSeedType.THREAT_CONTEXT),
+                      FakeEmbeddingProvider(), lexical_graph, SearchSettings(seed_limit=2, evidence_limit=10),
+                      mode=RetrievalMode.HYBRID_EXPANDED)
+    assert next(call for call in lexical_graph.calls if call[0] == "expand")[4] == [0.5] * 1536
 
 
 def test_retrieval_trace_keeps_raw_ranks_scores_and_fused_rank() -> None:

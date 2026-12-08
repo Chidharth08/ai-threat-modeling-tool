@@ -8,9 +8,10 @@ Depends on: Checkpoints A, B, and C complete
 A user can generate, persist, reopen, and view an unreviewed threat set from an
 explicitly approved DFD. Generation uses a multistep enumerate, retrieve, map,
 mitigate, and self-review flow grounded in the active Neo4j knowledge snapshot.
-The primary generation model is `openai/gpt-5.4` (ADR 0010); eligible operational
-failures restart the complete logical generation with the configured DeepSeek
-fallback. This checkpoint does not add human review or export behavior.
+The primary generation model was `openai/gpt-5.4` (ADR 0010). The 2026-12-05
+model decision (ADR 0014) sets `deepseek/deepseek-v4.1-flash` as the current
+primary and disables operational fallback by default. This checkpoint does not
+add human review or export behavior.
 
 ## Requirements and contracts
 

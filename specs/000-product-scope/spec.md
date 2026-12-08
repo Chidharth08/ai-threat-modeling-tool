@@ -22,12 +22,13 @@ The complete product journey remains:
 7. Accept, reject, or edit threats.
 8. Export results and reopen them later.
 9. After a DFD change, choose regenerate all, update affected elements, or keep existing threats.
-10. Compare `openai/gpt-5.4` and DeepSeek results on the same approved DFD.
+10. Evaluate generated threats against golden threat models for three reference systems.
 
 ## Fixed technology decisions
 
-- Primary generation model: OpenRouter `openai/gpt-5.4`.
-- Fallback and comparison model: OpenRouter `deepseek/deepseek-v4.1-flash-1017`.
+- Threat generation model: OpenRouter `deepseek/deepseek-v4.1-flash`.
+- DFD generation model: OpenRouter `qwen/qwen3.8-flash`.
+- Operational threat fallback is configurable and disabled by default.
 - Local/Ollama models are deferred.
 - GraphRAG store: Neo4j.
 - Retrieval: hybrid lexical/vector search plus one-hop graph expansion.
@@ -47,18 +48,19 @@ The PoC succeeds when a developer can give one uninterrupted demonstration that:
 - supports human review and export;
 - persists the project across a restart;
 - demonstrates all three DFD-change choices; and
-- produces a simple side-by-side `openai/gpt-5.4`/DeepSeek comparison.
+- produces a replayable evaluation report for all three reference systems.
 
 Three reference systems—web, mobile plus API, and LLM-based—are used for evaluation. They do not all need polished UI demos.
 
 ## Scope interpretation
 
-The original Must/Should/Could labels remain in [requirements.md](requirements.md). They guide implementation order, not product deletion. A feature may use a deliberately simple PoC implementation. For example, persistence can use one local database, the reviewed report exports as both PDF and DOCX by the 2026-12-03 user decision, and “update affected” can use a conservative element-ID diff instead of a semantic dependency engine.
+The original Must/Should/Could labels remain in [requirements.md](requirements.md). They guide implementation order; explicit user decisions can change current scope. A feature may use a deliberately simple PoC implementation. For example, persistence can use one local database, the reviewed report exports as both PDF and DOCX by the 2026-12-03 user decision, and “update affected” can use a conservative element-ID diff instead of a semantic dependency engine.
 
 ## Out of scope for the first PoC
 
 - Multi-user accounts, roles, collaboration, or public hosting.
 - Local model integration.
+- Side-by-side model comparison (deferred by the 2026-12-04 user decision).
 - Enterprise compliance claims.
 - Production scaling, queues, high availability, or distributed processing.
 - Perfect automatic DFDs or fully autonomous threat-model approval.
@@ -69,4 +71,4 @@ The original Must/Should/Could labels remain in [requirements.md](requirements.m
 - A direct request to generate threats for a draft DFD is rejected.
 - An AI component causes ATLAS mapping to be requested in addition to ATT&CK.
 - A valid `no_defensible_mapping` result is displayed without being treated as a failure.
-- Both configured models can be selected through the same application workflow.
+- The primary model and operational fallback use the same generation workflow.

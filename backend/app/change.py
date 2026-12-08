@@ -77,6 +77,7 @@ def carry_forward(source_set: dict, dfd: dict, diff: TargetDiff, generated: dict
         "dfd_version": dfd["dfd_version"],
         "created_at": datetime.now(timezone.utc).isoformat(),
         "stale": False,
+        "excluded_count": generated.get("excluded_count", 0) if generated else 0,
         "threats": retained + (deepcopy(generated["threats"]) if generated else []),
     })
     errors = list(THREAT_SET_VALIDATOR.iter_errors(result))

@@ -17,6 +17,9 @@ class StructuredRequest:
     response_schema: dict
     images: list[ProviderImage] = field(default_factory=list)
     strict_schema_response: bool = False
+    reasoning_effort: str | None = None
+    max_output_tokens: int | None = None
+    provider_order: tuple[str, ...] | None = None
 
 
 EmbeddingTask = Literal["search_document", "search_query"]
@@ -45,10 +48,12 @@ class EmbeddingResult:
 
 
 class ProviderError(RuntimeError):
-    def __init__(self, message: str, *, code: str = "provider_error", retryable: bool = False) -> None:
+    def __init__(self, message: str, *, code: str = "provider_error", retryable: bool = False,
+                 response_metadata: dict | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        self.response_metadata = response_metadata or {}
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,13 @@ class ProviderResult:
     error_code: str | None = None
     error_message: str | None = None
     retryable: bool = False
+    served_by: str | None = None
+    finish_reason: str | None = None
+    response_id: str | None = None
+    reasoning_tokens: int | None = None
+    raw_output: str | None = None
+    raw_response_body: dict | str | None = None
+    cost_usd: float | None = None
 
     def output_or_raise(self) -> dict:
         if self.success and self.parsed_output is not None:

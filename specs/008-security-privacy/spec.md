@@ -28,7 +28,7 @@ The application parses untrusted files and sends selected content to cloud AI se
 ## Cloud disclosure and secrets
 
 - Before the first cloud call in a project, tell the user which provider receives document/DFD content and require acknowledgement.
-- One OpenRouter acknowledgement covers the configured primary, fallback, and comparison models; the UI names the gateway and current primary model.
+- One OpenRouter acknowledgement covers the configured primary and operational fallback models; the UI names the gateway and current primary model.
 - Read the OpenRouter key from an environment variable or a local ignored settings file.
 - Never place keys in browser code, logs, exported reports, fixtures, or commits.
 

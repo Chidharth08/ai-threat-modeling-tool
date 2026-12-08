@@ -1,0 +1,555 @@
+{
+  "system_id": "mobile-appyness",
+  "system_type": "mobile_app_with_api",
+  "title": "App-y-ness tenant mobile app and APIs",
+  "frameworks": [
+    "ATT&CK Enterprise",
+    "ATT&CK Mobile"
+  ],
+  "design_doc": "design_doc.md",
+  "provenance": {
+    "design": "Data flow diagram taken from the OWASP Threat Model Cookbook (app-y-ness pytm model). Prose descriptions written by the dataset curator around that diagram.",
+    "threat_text": "NO published expert threat list exists for this system. Threats are authored by the dataset curator from OWASP Mobile Top 10 / MASVS themes and common API weaknesses.",
+    "stride_and_attack_labels": "Authored by the dataset curator."
+  },
+  "source": "https://github.com/OWASP/threat-model-cookbook (Flow Diagram/app-y-ness)",
+  "license": "CC BY 4.0 (models), Apache-2.0 (code)",
+  "dfd": {
+    "actors": [
+      {
+        "id": "tenant",
+        "name": "Tenant"
+      },
+      {
+        "id": "operator",
+        "name": "Operator Employee"
+      }
+    ],
+    "components": [
+      {
+        "id": "mobile-app",
+        "name": "Mobile App",
+        "zone": "device"
+      },
+      {
+        "id": "auth-api",
+        "name": "Auth API-y",
+        "zone": "internal-web"
+      },
+      {
+        "id": "rent-api",
+        "name": "Rent API-y",
+        "zone": "internal-web"
+      },
+      {
+        "id": "buy-api",
+        "name": "Buy API-y",
+        "zone": "internal-web"
+      },
+      {
+        "id": "alert-api",
+        "name": "Alert API-y",
+        "zone": "internal-web"
+      },
+      {
+        "id": "phone-cloud",
+        "name": "Phone Provider Cloud",
+        "zone": "external-web"
+      },
+      {
+        "id": "gov-service",
+        "name": "Fire 'n' Stuff .gov",
+        "zone": "external-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "db-buy",
+        "name": "Oracle Table B",
+        "zone": "internal-web"
+      },
+      {
+        "id": "db-rent",
+        "name": "Oracle Table R",
+        "zone": "internal-web"
+      },
+      {
+        "id": "db-tenants",
+        "name": "Oracle Table Tenants",
+        "zone": "internal-web"
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "f1",
+        "from": "tenant",
+        "to": "mobile-app",
+        "description": "use"
+      },
+      {
+        "id": "f2",
+        "from": "mobile-app",
+        "to": "auth-api",
+        "description": "https login"
+      },
+      {
+        "id": "f3",
+        "from": "mobile-app",
+        "to": "rent-api",
+        "description": "https"
+      },
+      {
+        "id": "f4",
+        "from": "mobile-app",
+        "to": "buy-api",
+        "description": "https"
+      },
+      {
+        "id": "f5",
+        "from": "auth-api",
+        "to": "db-tenants",
+        "description": "auth"
+      },
+      {
+        "id": "f6",
+        "from": "rent-api",
+        "to": "db-rent",
+        "description": ""
+      },
+      {
+        "id": "f7",
+        "from": "rent-api",
+        "to": "db-tenants",
+        "description": ""
+      },
+      {
+        "id": "f8",
+        "from": "buy-api",
+        "to": "db-buy",
+        "description": ""
+      },
+      {
+        "id": "f9",
+        "from": "buy-api",
+        "to": "db-tenants",
+        "description": ""
+      },
+      {
+        "id": "f10",
+        "from": "alert-api",
+        "to": "db-tenants",
+        "description": ""
+      },
+      {
+        "id": "f11",
+        "from": "alert-api",
+        "to": "phone-cloud",
+        "description": "push"
+      },
+      {
+        "id": "f12",
+        "from": "buy-api",
+        "to": "phone-cloud",
+        "description": ""
+      },
+      {
+        "id": "f13",
+        "from": "phone-cloud",
+        "to": "mobile-app",
+        "description": "push delivery"
+      },
+      {
+        "id": "f14",
+        "from": "alert-api",
+        "to": "gov-service",
+        "description": "https"
+      },
+      {
+        "id": "f15",
+        "from": "gov-service",
+        "to": "alert-api",
+        "description": "callback"
+      },
+      {
+        "id": "f16",
+        "from": "operator",
+        "to": "db-tenants",
+        "description": "admin"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "between": [
+          "device",
+          "internal-web"
+        ]
+      },
+      {
+        "between": [
+          "internal-web",
+          "external-web"
+        ]
+      }
+    ]
+  },
+  "golden_threats": [
+    {
+      "id": "MOB-T01",
+      "title": "Session token and cached account data readable from device storage",
+      "description": "The Mobile App keeps its session token and cached rent and order data in local storage. An attacker with a stolen, lost or malware-infected phone (or a device backup) can read them and reuse the token against the APIs.",
+      "targets": [
+        "mobile-app"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS M9 Insecure Data Storage / M1 Improper Credential Usage"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1409"
+        ],
+        "acceptable": [
+          "T1409",
+          "T1634"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T02",
+      "title": "Interception of app-to-API traffic when TLS is not pinned or validated",
+      "description": "On a hostile network (public Wi-Fi, rogue access point, user-installed root certificate) an attacker intercepts or modifies the HTTPS traffic between the Mobile App and the Auth, Rent and Buy APIs, capturing credentials and session tokens.",
+      "targets": [
+        "mobile-app",
+        "auth-api",
+        "rent-api",
+        "buy-api"
+      ],
+      "stride": [
+        "I",
+        "T"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS M5 Insecure Communication"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1638"
+        ],
+        "acceptable": [
+          "T1040",
+          "T1557",
+          "T1638"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T03",
+      "title": "Tenant reads or changes another tenant's rent and order data",
+      "description": "The Rent and Buy APIs trust a tenant or order identifier sent by the app. A signed-in tenant changes the identifier and reads or modifies other tenants' balances, payments and orders (missing object-level authorization).",
+      "targets": [
+        "rent-api",
+        "buy-api"
+      ],
+      "stride": [
+        "I",
+        "T",
+        "E"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS M3 Insecure Authentication/Authorization; OWASP API Security Top 10 BOLA"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1190"
+        ],
+        "acceptable": [
+          "T1078",
+          "T1190"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T04",
+      "title": "Credential stuffing and brute force against the login endpoint",
+      "description": "Attackers replay leaked username and password lists, or guess passwords, against the Auth API. Without rate limiting or lockout they take over tenant accounts and then pay, order or view data as the tenant.",
+      "targets": [
+        "auth-api"
+      ],
+      "stride": [
+        "S"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS M3"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1110.004"
+        ],
+        "acceptable": [
+          "T1078",
+          "T1110",
+          "T1110.004"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T05",
+      "title": "Repackaged or reverse-engineered app used to extract secrets and abuse the APIs",
+      "description": "An attacker decompiles the Mobile App, extracts embedded keys and API details, or distributes a modified copy that harvests tenant credentials. Without binary protections the app cannot detect tampering.",
+      "targets": [
+        "mobile-app"
+      ],
+      "stride": [
+        "S",
+        "T"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS M7 Insufficient Binary Protections"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": [
+          "T1406",
+          "T1474",
+          "T1474.003"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": true,
+      "technique_label_confidence": "low",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T06",
+      "title": "Forged alert callback injects false alerts to all tenants",
+      "description": "The Alert API's callback endpoint accepts requests that appear to come from Fire 'n' Stuff .gov without strongly authenticating the sender. An attacker posts fake fire or surf alerts, causing panic or training tenants to ignore alerts.",
+      "targets": [
+        "alert-api",
+        "gov-service"
+      ],
+      "stride": [
+        "S",
+        "T"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Threat Model Cookbook: app-y-ness"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": [
+          "T1190",
+          "T1565.002"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": true,
+      "technique_label_confidence": "low",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T07",
+      "title": "SQL injection through API inputs reaches the Oracle tables",
+      "description": "Product search, order and payment parameters sent to the Buy and Rent APIs are concatenated into SQL. An attacker extracts or alters tenant, rent and order records, including the Tenants table that holds password hashes.",
+      "targets": [
+        "buy-api",
+        "rent-api",
+        "db-buy",
+        "db-rent",
+        "db-tenants"
+      ],
+      "stride": [
+        "T",
+        "I",
+        "E"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS M4 Insufficient Input/Output Validation"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1190"
+        ],
+        "acceptable": [
+          "T1190"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T08",
+      "title": "Operator misuses direct database access to tenant data",
+      "description": "Operator Employees reach the Tenants table directly, with no per-action approval and weak logging. A malicious or phished employee reads or edits tenant data and later denies having done so.",
+      "targets": [
+        "operator",
+        "db-tenants"
+      ],
+      "stride": [
+        "E",
+        "R",
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Threat Model Cookbook: app-y-ness"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1078"
+        ],
+        "acceptable": [
+          "T1078"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T09",
+      "title": "Flooding of the public APIs makes rent payment and alerting unavailable",
+      "description": "An attacker sends high volumes of requests to the Auth, Rent, Buy or Alert APIs. Tenants cannot log in or pay rent, and fire alerts may not be delivered in time.",
+      "targets": [
+        "auth-api",
+        "rent-api",
+        "buy-api",
+        "alert-api"
+      ],
+      "stride": [
+        "D"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1499"
+        ],
+        "acceptable": [
+          "T1498",
+          "T1499"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "MOB-T10",
+      "title": "Tenant personal data exposed through push payloads handled by the third-party provider",
+      "description": "Alert and order notifications carry the tenant's name and event details through the Phone Provider Cloud. The provider, or anyone who can read the notification on a locked screen, sees personal information the company did not intend to share.",
+      "targets": [
+        "alert-api",
+        "buy-api",
+        "phone-cloud"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "OWASP Mobile Top 10 (2024) / MASVS M6 Inadequate Privacy Controls"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": [
+          "T1517"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "no_defensible_mapping_ok": true,
+      "technique_label_confidence": "low",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    }
+  ]
+}

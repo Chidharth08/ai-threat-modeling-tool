@@ -1,7 +1,7 @@
 # Dependency and data-source license register
 
 Status: maintained for the proof of concept  
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-04
 
 This register covers direct application dependencies and imported security
 knowledge sources. Exact versions are pinned in `backend/requirements*.txt`
@@ -19,6 +19,16 @@ licenses and notices.
 
 Downloaded catalogs and generated graph data are runtime artifacts and are not
 committed to this repository.
+
+## Evaluation reference systems
+
+The versioned `evaluation/golden_dataset/` copy includes its own `LICENSES.md`
+with source attribution. Its web design and threat text derive from the OWASP
+Threat Model Library (MIT); the mobile DFD derives from the OWASP Threat Model
+Cookbook (model content CC BY 4.0); and the LLM system and remaining threat
+prose were authored for this dataset. ATT&CK and ATLAS reference ID snapshots
+carry their respective MITRE terms. The technique labels are marked as needing
+human review and are not represented as expert-adjudicated ground truth.
 
 ## Direct Python dependencies
 

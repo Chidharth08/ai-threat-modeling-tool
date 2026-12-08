@@ -212,3 +212,98 @@ def test_report_treats_review_text_as_plain_data(tmp_path):
     pdf_text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages)
     assert "<script>alert(1)</script>" in docx_text
     assert "<script>alert(1)</script>" in pdf_text
+
+
+class NoGraph:
+    """Export must not touch the graph (plan E); any call fails the test."""
+
+    def __getattr__(self, name):
+        raise AssertionError(f"export made a graph request: {name}")
+
+
+def report_text(content, kind):
+    if kind == "docx":
+        document = Document(BytesIO(content))
+        cells = [cell.text for table in document.tables for row in table.rows for cell in row.cells]
+        return "\n".join([p.text for p in document.paragraphs] + cells)
+    return "\n".join(page.extract_text() for page in PdfReader(BytesIO(content)).pages)
+
+
+def mapped_set(tmp_path):
+    client, project, original = setup_set(tmp_path)
+    first = original["threats"][0]
+    first["mapping_decisions"] = [{"framework": "mitre_attack", "status": "mapped",
+                                   "technique_ids": ["T1557", "T1040"], "reason": "Interception on the path."}]
+    # Mapped IDs are always grounded in the threat's stored evidence, which carries their names.
+    first["knowledge_evidence"] = [
+        {"dataset": "attack", "external_id": "T1557", "name": "Adversary-in-the-Middle"},
+        {"dataset": "attack", "external_id": "T1040", "name": "Network Sniffing"},
+    ]
+    second = deepcopy(first)
+    second.update(threat_id="second-threat", title="Rejected threat", review_status="rejected")
+    original["threats"].append(second)
+    client.app.state.database.replace_threat_set(original)
+    client.app.state.graph = NoGraph()
+    return client, f"/api/projects/{project['id']}/threats/{original['threat_set_id']}"
+
+
+def test_draft_export_lists_every_threat_for_expert_review(tmp_path):
+    client, base = mapped_set(tmp_path)
+    for kind in ("docx", "pdf"):
+        response = client.get(base + f"/export.{kind}", params={"scope": "draft"})
+        assert response.status_code == 200
+        assert "draft" in response.headers["content-disposition"]
+        text = report_text(response.content, kind)
+        assert "Threat model draft for expert review" in text
+        assert "not been reviewed by a security expert" in text
+        assert "Spoofed caller" in text and "Rejected threat" in text
+        assert "unreviewed" in text and "rejected" in text
+        # One-page overview table, then the mapping with technique names.
+        assert "Summary" in text and "ATT&CK" in text
+        assert "T1557 Adversary-in-the-Middle; T1040 Network Sniffing" in " ".join(text.split())
+        assert "Interception on the path." in text
+
+
+def test_reviewed_report_keeps_accepted_only_and_gains_summary_and_names(tmp_path):
+    client, base = mapped_set(tmp_path)
+    threat_set = client.get(base).json()
+    threat_set["threats"][0]["review_status"] = "accepted"
+    client.app.state.database.replace_threat_set(threat_set)
+    text = report_text(client.get(base + "/export.docx").content, "docx")
+    assert "Threat model report" in text
+    assert "Summary" in text
+    assert "T1557 Adversary-in-the-Middle" in text
+    assert "Rejected threat" not in text
+
+
+def test_technique_without_stored_name_is_listed_by_id(tmp_path):
+    client, base = mapped_set(tmp_path)
+    threat_set = client.get(base).json()
+    for threat in threat_set["threats"]:
+        threat["knowledge_evidence"] = [item for item in threat["knowledge_evidence"] if item["external_id"] != "T1557"]
+    client.app.state.database.replace_threat_set(threat_set)
+    response = client.get(base + "/export.docx", params={"scope": "draft"})
+    assert response.status_code == 200
+    text = report_text(response.content, "docx")
+    assert "T1557" in text and "Adversary-in-the-Middle" not in text
+
+
+def test_unknown_report_scope_is_rejected(tmp_path):
+    client, base = mapped_set(tmp_path)
+    assert client.get(base + "/export.pdf", params={"scope": "everything"}).status_code == 422
+
+
+def test_draft_groups_supporting_evidence_under_one_heading(tmp_path):
+    client, base = mapped_set(tmp_path)
+    threat_set = client.get(base).json()
+    threat_set["threats"][0]["knowledge_evidence"] = [
+        {"dataset": "capec", "external_id": "CAPEC-94", "name": "Adversary in the Middle (AiTM)"},
+        {"dataset": "cwe", "external_id": "CWE-319", "name": "Cleartext Transmission of Sensitive Information"},
+    ]
+    client.app.state.database.replace_threat_set(threat_set)
+    document = Document(BytesIO(client.get(base + "/export.docx", params={"scope": "draft"}).content))
+    paragraphs = [(p.style.name, p.text) for p in document.paragraphs]
+    heading = paragraphs.index(("Normal", "Supporting knowledge-base entries:"))
+    assert paragraphs[heading + 1] == ("List Bullet", "CAPEC-94 Adversary in the Middle (AiTM)")
+    assert paragraphs[heading + 2] == ("List Bullet", "CWE-319 Cleartext Transmission of Sensitive Information")
+    assert not any(text.startswith("Evidence:") for _, text in paragraphs)

@@ -69,14 +69,16 @@ RETURN neighbor.logical_id AS logical_id, neighbor.dataset AS dataset,
        neighbor.description AS description, neighbor.record_type AS record_type,
        neighbor.active AS active, neighbor.revoked AS revoked,
        neighbor.source_version AS source_version, neighbor.import_id AS import_id,
-       neighbor.source_object_id AS source_object_id, 0.0 AS score,
+       neighbor.source_object_id AS source_object_id,
+       CASE WHEN $query_vector IS NULL OR neighbor.embedding IS NULL THEN 0.0
+            ELSE vector.similarity.cosine(neighbor.embedding, $query_vector) END AS score,
        seed.logical_id AS seed_logical_id,
        relationship.relationship_type AS relationship_type,
        startNode(relationship).logical_id AS source_logical_id,
        endNode(relationship).logical_id AS target_logical_id,
        CASE WHEN startNode(relationship) = seed THEN 'outgoing' ELSE 'incoming' END AS direction
 ORDER BY CASE WHEN seed.dataset <> neighbor.dataset THEN 0 ELSE 1 END,
-         relationship_type, seed_logical_id, logical_id, direction
+         score DESC, relationship_type, seed_logical_id, logical_id, direction
 LIMIT $limit
 """.strip()
 
@@ -187,9 +189,12 @@ class Neo4jRuntimeGraphStore:
         vector_index: str = "knowledge_vector",
         catalog_key: str = "active",
     ) -> "Neo4jRuntimeGraphStore":
-        from neo4j import GraphDatabase
+        from neo4j import GraphDatabase, NotificationDisabledClassification
 
-        driver = GraphDatabase.driver(uri, auth=(username, password))
+        driver = GraphDatabase.driver(
+            uri, auth=(username, password),
+            notifications_disabled_classifications=[NotificationDisabledClassification.DEPRECATION],
+        )
         driver.verify_connectivity()
         return cls(
             driver,
@@ -252,10 +257,11 @@ class Neo4jRuntimeGraphStore:
         )
         return [self._record(row) for row in rows]
 
-    def expand_one_hop(self, seed_logical_ids, relationship_types, limit):
+    def expand_one_hop(self, seed_logical_ids, relationship_types, limit, query_vector=None):
         rows = self._read(
             EXPAND_ONE_HOP,
             seed_ids=seed_logical_ids,
+            query_vector=query_vector,
             catalog_key=self._catalog_key,
             relationship_types=sorted(relationship_types),
             limit=limit,

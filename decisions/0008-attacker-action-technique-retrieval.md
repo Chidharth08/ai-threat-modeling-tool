@@ -2,6 +2,8 @@
 
 Status: accepted for Checkpoint D, 2026-12-01
 
+Amended by ADR 0023.
+
 ## Context
 
 The initial Checkpoint D retrieval used one combined target, STRIDE, title,

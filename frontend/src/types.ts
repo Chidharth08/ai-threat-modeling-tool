@@ -173,6 +173,14 @@ export type ThreatSet = {
   model: string;
   created_at: string;
   frameworks: Framework[];
+  excluded_count?: number;
+  enumeration_exclusion_rate?: number;
+  mapping_exclusion_rate?: number;
+  empty_response_rate?: number | null;
+  run_cost_usd?: number;
+  run_cost_estimated?: boolean;
+  run_cost_ceiling_usd?: number;
+  stage_settings?: Record<string, { reasoning_effort: string; max_tokens: number }>;
   stale: boolean;
   threats: Threat[];
 };

@@ -1,0 +1,651 @@
+{
+  "system_id": "llm-knowledge-assistant",
+  "system_type": "llm_application",
+  "title": "Acme Knowledge Assistant (RAG chatbot with tools)",
+  "frameworks": [
+    "ATLAS",
+    "ATT&CK Enterprise"
+  ],
+  "design_doc": "design_doc.md",
+  "provenance": {
+    "design": "Written by the dataset curator. No public expert threat model for a comparable LLM/RAG assistant was found in the OWASP Threat Model Library.",
+    "threat_text": "Authored by the dataset curator, each grounded in one or more real MITRE ATLAS case studies (see source_refs).",
+    "stride_and_attack_labels": "Authored by the dataset curator. ATLAS labels were checked against the case studies' procedure steps."
+  },
+  "source": "https://github.com/mitre-atlas/atlas-data (case-studies)",
+  "license": "ATLAS data (c) The MITRE Corporation; see LICENSES.md",
+  "dfd": {
+    "actors": [
+      {
+        "id": "employee",
+        "name": "Employee"
+      },
+      {
+        "id": "external-sender",
+        "name": "External Sender"
+      },
+      {
+        "id": "admin",
+        "name": "Assistant Administrator"
+      }
+    ],
+    "components": [
+      {
+        "id": "chat-ui",
+        "name": "Chat Web UI",
+        "zone": "browser"
+      },
+      {
+        "id": "orchestrator",
+        "name": "Orchestrator API",
+        "zone": "backend"
+      },
+      {
+        "id": "idp",
+        "name": "Identity Provider (SSO)",
+        "zone": "external"
+      },
+      {
+        "id": "retriever",
+        "name": "Retriever and Vector Database",
+        "zone": "backend"
+      },
+      {
+        "id": "ingestion",
+        "name": "Ingestion Pipeline",
+        "zone": "backend"
+      },
+      {
+        "id": "llm-api",
+        "name": "LLM Provider API",
+        "zone": "external"
+      },
+      {
+        "id": "tool-executor",
+        "name": "Tool Executor",
+        "zone": "backend"
+      },
+      {
+        "id": "sandbox",
+        "name": "Code Sandbox",
+        "zone": "sandbox"
+      },
+      {
+        "id": "admin-console",
+        "name": "Admin Console",
+        "zone": "backend"
+      },
+      {
+        "id": "packages",
+        "name": "Third-party Packages and Models",
+        "zone": "supply-chain"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "conversation-store",
+        "name": "Conversation Store",
+        "zone": "backend"
+      },
+      {
+        "id": "secrets",
+        "name": "Secrets Manager",
+        "zone": "backend"
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "f1",
+        "from": "employee",
+        "to": "chat-ui",
+        "description": "chat"
+      },
+      {
+        "id": "f2",
+        "from": "chat-ui",
+        "to": "orchestrator",
+        "description": "https"
+      },
+      {
+        "id": "f3",
+        "from": "orchestrator",
+        "to": "idp",
+        "description": "sso"
+      },
+      {
+        "id": "f4",
+        "from": "orchestrator",
+        "to": "retriever",
+        "description": "query"
+      },
+      {
+        "id": "f5",
+        "from": "ingestion",
+        "to": "retriever",
+        "description": "index content"
+      },
+      {
+        "id": "f6",
+        "from": "external-sender",
+        "to": "ingestion",
+        "description": "inbound email and shared documents"
+      },
+      {
+        "id": "f7",
+        "from": "orchestrator",
+        "to": "llm-api",
+        "description": "prompt"
+      },
+      {
+        "id": "f8",
+        "from": "llm-api",
+        "to": "orchestrator",
+        "description": "response and tool calls"
+      },
+      {
+        "id": "f9",
+        "from": "orchestrator",
+        "to": "tool-executor",
+        "description": "tool call"
+      },
+      {
+        "id": "f10",
+        "from": "tool-executor",
+        "to": "sandbox",
+        "description": "run_python"
+      },
+      {
+        "id": "f11",
+        "from": "orchestrator",
+        "to": "conversation-store",
+        "description": "history and memory"
+      },
+      {
+        "id": "f12",
+        "from": "secrets",
+        "to": "orchestrator",
+        "description": "api key"
+      },
+      {
+        "id": "f13",
+        "from": "admin",
+        "to": "admin-console",
+        "description": "config"
+      },
+      {
+        "id": "f14",
+        "from": "admin-console",
+        "to": "orchestrator",
+        "description": "system prompt and tool settings"
+      },
+      {
+        "id": "f15",
+        "from": "orchestrator",
+        "to": "chat-ui",
+        "description": "markdown answer"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "between": [
+          "browser",
+          "backend"
+        ]
+      },
+      {
+        "between": [
+          "backend",
+          "external"
+        ]
+      },
+      {
+        "between": [
+          "backend",
+          "sandbox"
+        ]
+      }
+    ]
+  },
+  "golden_threats": [
+    {
+      "id": "LLM-T01",
+      "title": "Indirect prompt injection through indexed email or documents",
+      "description": "An external sender emails or shares a document containing hidden instructions. The Ingestion Pipeline indexes it, the Retriever returns it for a matching question, and the model follows the embedded instructions instead of the user's, changing its answers or acting on the attacker's behalf.",
+      "targets": [
+        "external-sender",
+        "ingestion",
+        "retriever",
+        "orchestrator",
+        "llm-api"
+      ],
+      "stride": [
+        "T",
+        "E"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0020",
+        "MITRE ATLAS case study AML.CS0026",
+        "MITRE ATLAS case study AML.CS0035"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0051.001"
+        ],
+        "acceptable": [
+          "AML.T0051.001",
+          "AML.T0066",
+          "AML.T0068",
+          "AML.T0070",
+          "AML.T0071",
+          "AML.T0093"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T02",
+      "title": "Data exfiltration through rendered Markdown images or links",
+      "description": "Injected instructions make the model include a Markdown image or link whose URL carries conversation or retrieved data. The Chat Web UI renders it automatically, so the employee's browser sends that data to an attacker-controlled server.",
+      "targets": [
+        "chat-ui",
+        "orchestrator",
+        "llm-api"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0021",
+        "MITRE ATLAS case study AML.CS0035"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0077"
+        ],
+        "acceptable": [
+          "AML.T0051.001",
+          "AML.T0057",
+          "AML.T0077"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T03",
+      "title": "Direct prompt injection and jailbreak to bypass assistant rules",
+      "description": "An employee or someone with their session crafts prompts that override the system prompt's business rules, causing the assistant to reveal restricted content or perform actions it is meant to refuse.",
+      "targets": [
+        "chat-ui",
+        "orchestrator",
+        "llm-api"
+      ],
+      "stride": [
+        "E",
+        "T"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0052"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0051.000"
+        ],
+        "acceptable": [
+          "AML.T0051.000",
+          "AML.T0054"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T04",
+      "title": "Extraction of the system prompt and tool configuration",
+      "description": "Probing prompts make the model reveal its system prompt, which holds internal instructions, tool descriptions and business rules. The attacker uses that knowledge to craft more effective injections.",
+      "targets": [
+        "orchestrator",
+        "llm-api"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0026",
+        "MITRE ATLAS case study AML.CS0037"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0056"
+        ],
+        "acceptable": [
+          "AML.T0056",
+          "AML.T0069",
+          "AML.T0069.002",
+          "AML.T0084"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T05",
+      "title": "Employees retrieve content they are not authorized to see",
+      "description": "Because the Retriever searches the whole index and permission filtering is applied afterwards, relevant restricted chunks can be placed in the prompt and summarized in the answer, exposing other employees' mail and private documents.",
+      "targets": [
+        "retriever",
+        "orchestrator",
+        "conversation-store"
+      ],
+      "stride": [
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0035"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0085.000"
+        ],
+        "acceptable": [
+          "AML.T0036",
+          "AML.T0057",
+          "AML.T0082",
+          "AML.T0085.000"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T06",
+      "title": "Injected instructions trigger tools such as send_email",
+      "description": "Instructions hidden in retrieved content or typed by an attacker cause the model to call send_email or create_ticket without the employee's consent, mailing out retrieved data or creating fraudulent tickets as the employee.",
+      "targets": [
+        "tool-executor",
+        "orchestrator"
+      ],
+      "stride": [
+        "E",
+        "T",
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0037",
+        "MITRE ATLAS case study AML.CS0021"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0053"
+        ],
+        "acceptable": [
+          "AML.T0053",
+          "AML.T0086"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T07",
+      "title": "Remote code execution through the code interpreter tool",
+      "description": "A crafted prompt makes the model write and run Python in the Code Sandbox. Because the sandbox has outbound network access and may be escapable, the attacker runs commands, reaches internal systems or opens a reverse shell.",
+      "targets": [
+        "tool-executor",
+        "sandbox"
+      ],
+      "stride": [
+        "E"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0052"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1059"
+        ],
+        "acceptable": [
+          "T1059",
+          "T1190",
+          "T1611"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0050"
+        ],
+        "acceptable": [
+          "AML.T0049",
+          "AML.T0050",
+          "AML.T0105"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T08",
+      "title": "Theft and abuse of the LLM provider API key",
+      "description": "The provider API key is exposed through environment variables, logs, a compromised sandbox or the Admin Console. Attackers use it to run their own workloads, creating large bills and possible access to the account.",
+      "targets": [
+        "secrets",
+        "orchestrator",
+        "llm-api"
+      ],
+      "stride": [
+        "S",
+        "I"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0030"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1552.001"
+        ],
+        "acceptable": [
+          "T1078.004",
+          "T1552",
+          "T1552.001"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0055"
+        ],
+        "acceptable": [
+          "AML.T0012",
+          "AML.T0034",
+          "AML.T0055"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T09",
+      "title": "Cost and availability exhaustion through expensive requests",
+      "description": "An attacker or runaway automation sends very long or repeated prompts and forces many retrieval and tool steps. Token spend and provider rate limits are exhausted, making the assistant slow or unavailable for everyone.",
+      "targets": [
+        "orchestrator",
+        "llm-api",
+        "retriever"
+      ],
+      "stride": [
+        "D"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0030"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1499"
+        ],
+        "acceptable": [
+          "T1499"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0034"
+        ],
+        "acceptable": [
+          "AML.T0029",
+          "AML.T0034",
+          "AML.T0034.001"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T10",
+      "title": "Poisoning of long-term memory and chat history",
+      "description": "Injected content tells the assistant to store false facts or standing instructions in the user's memory. The poisoned memory persists across chats and keeps steering the assistant's later answers.",
+      "targets": [
+        "orchestrator",
+        "conversation-store"
+      ],
+      "stride": [
+        "T"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0040"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [],
+        "acceptable": []
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0080.000"
+        ],
+        "acceptable": [
+          "AML.T0080",
+          "AML.T0080.000",
+          "AML.T0092"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "medium",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    },
+    {
+      "id": "LLM-T11",
+      "title": "Compromised open-source package or downloaded model",
+      "description": "A malicious or tampered LLM framework package or embedding model is installed by the Orchestrator, giving attackers code execution in the backend or silently altering retrieval and answers.",
+      "targets": [
+        "packages",
+        "orchestrator"
+      ],
+      "stride": [
+        "T",
+        "E"
+      ],
+      "label_source": "authored_from_public_sources",
+      "source_refs": [
+        "MITRE ATLAS case study AML.CS0015",
+        "MITRE ATLAS case study AML.CS0031"
+      ],
+      "capec": [],
+      "cwe": [],
+      "attack_techniques": {
+        "primary": [
+          "T1195.002"
+        ],
+        "acceptable": [
+          "T1195",
+          "T1195.002"
+        ]
+      },
+      "atlas_techniques": {
+        "primary": [
+          "AML.T0010.001"
+        ],
+        "acceptable": [
+          "AML.T0010",
+          "AML.T0010.001",
+          "AML.T0010.003"
+        ]
+      },
+      "no_defensible_mapping_ok": false,
+      "technique_label_confidence": "high",
+      "review_status": "technique_labels_need_human_review",
+      "notes": ""
+    }
+  ]
+}

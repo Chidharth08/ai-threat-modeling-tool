@@ -318,7 +318,7 @@ export default function App() {
         THREAT_GENERATION_TIMEOUT_MS,
       );
       await loadThreats(selected.id);
-      setMessage(`Generated ${generated.threats.length} grounded threat${generated.threats.length === 1 ? "" : "s"} with ${generated.model}.`);
+      setMessage(`Generated ${generated.threats.length} grounded threat${generated.threats.length === 1 ? "" : "s"} with ${generated.model}. Excluded ${generated.excluded_count ?? 0} incomplete candidate${generated.excluded_count === 1 ? "" : "s"}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Threat generation failed");
     } finally {
@@ -729,6 +729,10 @@ export function ThreatSetPanel({
             <div>
               <p className="eyebrow">DFD version {latest.dfd_version}</p>
               <h3>{latest.threats.length} generated threat{latest.threats.length === 1 ? "" : "s"}</h3>
+              <small>Excluded incomplete candidates: {latest.excluded_count ?? 0}</small>
+              <small>Enumeration excluded: {((latest.enumeration_exclusion_rate ?? 0) * 100).toFixed(1)}% · Mapping excluded: {((latest.mapping_exclusion_rate ?? 0) * 100).toFixed(1)}%</small>
+              <small>Empty model responses: {latest.empty_response_rate == null ? "N/A" : `${(latest.empty_response_rate * 100).toFixed(1)}%`}</small>
+              <small>Model cost: {latest.run_cost_estimated ? "about " : ""}${(latest.run_cost_usd ?? 0).toFixed(4)}</small>
               <small>{latest.model} through {latest.provider}</small>
             </div>
             {latest.stale && <span className="stale-warning">Stale — DFD changed</span>}
@@ -746,6 +750,11 @@ export function ThreatSetPanel({
             <a href={`${exportBase}/export.docx`} download>Download DOCX</a>
             <a href={`${exportBase}/export.json`} download>Threat JSON</a>
             <a href={`/api/projects/${projectId}/dfd/export.json`} download>DFD JSON</a>
+          </div>}
+          {exportBase && <div className="export-row">
+            <span>Draft for expert review: every threat with its review status, a summary table, and named technique mappings.</span>
+            <a href={`${exportBase}/export.docx?scope=draft`} download>Draft DOCX</a>
+            <a href={`${exportBase}/export.pdf?scope=draft`} download>Draft PDF</a>
           </div>}
           <div className="threat-list">
             {visible.map((threat) => (

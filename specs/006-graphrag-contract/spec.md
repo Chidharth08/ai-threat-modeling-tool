@@ -32,13 +32,21 @@ For each DFD target or threat query:
 6. Expand one hop over an allowlist of useful relationships. When the bounded
    candidate set is dense, select neighbors deterministically across
    seed/relationship/direction buckets rather than allowing one dense seed to
-   consume the node budget; cross-dataset links are considered first.
+   consume the node budget; cross-dataset links are considered first. When the
+   request has a query vector, neighbors are ordered by cosine similarity to it,
+   with the logical ID breaking ties; otherwise by logical ID (ADR 0023).
 7. Deduplicate and cap the final evidence bundle (default 40 records).
 8. After the final node set is fixed, retrieve a deterministically ordered,
    separately capped induced edge set: every allowlisted directed relationship
    whose source and target are both in that node set. This edge-completion step
    never adds nodes and therefore does not expand beyond one hop.
 9. Send IDs, names, descriptions, dataset, and relationship context to the generation model.
+
+For a threat candidate's ATT&CK shortlist (ADR 0023), vector-plus-one-hop
+searches run on the candidate's `attack_behavior` and on its scenario. A
+denial-of-service candidate adds a lexical search for "denial of service" whose
+first four results join and whose first two are always kept. The ranked lists
+are merged by reciprocal-rank fusion and capped at 12 techniques.
 
 These defaults are configuration values, not acceptance-critical magic numbers.
 

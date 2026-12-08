@@ -14,8 +14,8 @@ This spec defines what the user can do at each point in the application. Its mos
 | `empty` | Upload documents or open a saved project. |
 | `documents_ready` | Review extracted text and request DFD generation. |
 | `dfd_draft` | View, add, edit, delete, and connect DFD elements; save; approve. |
-| `dfd_approved` | Generate threats or start a model comparison. |
-| `threats_ready` | Review/filter threats, export, compare models, or edit the DFD. |
+| `dfd_approved` | Generate threats. |
+| `threats_ready` | Review/filter threats, export, evaluate saved results, or edit the DFD. |
 
 The stage may be computed from stored records rather than persisted as a separate state machine.
 
@@ -51,18 +51,18 @@ When the user edits an approved DFD, show the three SRS choices:
 
 This implements the feature without semantic hashing, dependency closure, or immutable carry-forward records.
 
-## Review and comparison
+## Review and evaluation
 
 - Each threat has a mutable PoC review state: `unreviewed`, `accepted`, `rejected`, or `edited`.
 - Edited content is stored in the current threat record; retaining the raw response is optional for debugging/evaluation.
 - Bulk accept/reject may update several records in one action.
-- Model comparison creates two separate threat sets against the same approved DFD version and displays their metrics/results side by side. It does not auto-merge them.
-- A DeepSeek fallback for failed `openai/gpt-5.4` generation is operational fallback, not a successful two-model comparison.
+- Checkpoint G scores generated threat sets against golden threat models. It does not require a side-by-side model comparison.
+- A run from an explicitly configured distinct fallback model is recorded as operational fallback; the default threat configuration has no fallback.
 
 ## Failure behavior
 
-- Invalid uploads, parser failures, provider errors, malformed model JSON, unavailable Neo4j, and invalid technique IDs produce clear errors and no partial published result.
-- Retrying is a user action or the bounded provider retry in `005`; idempotency keys are not required.
+- Invalid uploads, parser failures, provider errors, malformed model JSON, unavailable Neo4j, and invalid technique IDs produce clear errors and no partial published result. The narrow exceptions are enumeration candidates with incomplete fields after bounded targeted repair mapping candidates with incomplete technique verdicts after bounded targeted repair, and mapping candidates whose yes verdict has a scenario or technique quote that is not an exact excerpt of its source. These candidates are stored as unpublished records with reasons, excluded from the threat set, and counted against the combined maximum excluded fraction. An incomplete candidate is never published.
+- Retrying is a user action or the bounded provider retry in `005`; idempotency keys are not required. Generation checkpoints are written per run; reuse requires an explicit resume request for a matching failed run. A fresh request never reads prior checkpoints.
 - The app is single-user. Concurrent-edit conflict handling is not required.
 
 ## Later, not required for the PoC
